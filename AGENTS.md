@@ -23,7 +23,6 @@
 
 ```bash
 cd backend
-export PATH="/c/Users/liz/sdk/go/bin:$PATH"
 gofmt -l -w . && go vet ./... && go build ./...
 go run ./cmd/seed
 go run ./cmd/api

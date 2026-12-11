@@ -6,7 +6,7 @@ API สำหรับแอปค้นหาและให้บริกา�
 
 ## ต้องมีก่อนรัน
 
-1. Go 1.21 ขึ้นไป (ติดตั้งไว้ที่ `C:\Users\liz\sdk\go` แล้ว)
+1. Go 1.21 ขึ้นไป — ตรวจด้วย `go version` ถ้ายังไม่มี ดาวน์โหลดที่ https://go.dev/dl/
 2. MongoDB Atlas ฟรี:
    - สมัคร https://www.mongodb.com/cloud/atlas/register
    - สร้างฟรีคลัสเตอร์ (M0) → Database Access: สร้างผู้ใช้ → Network Access: เพิ่ม IP ของเครื่อง
@@ -17,11 +17,14 @@ API สำหรับแอปค้นหาและให้บริกา�
 
 ```bash
 cd backend
-export PATH="/c/Users/liz/sdk/go/bin:$PATH"
-
+go mod download
 go run ./cmd/seed   # สร้างบัญชีตัวอย่างและอู่ตัวอย่าง (รันซ้ำได้ ไม่สร้างซ้ำ)
 go run ./cmd/api    # เปิด API ที่ http://127.0.0.1:8080
 ```
+
+ถ้า `go` ยังไม่ถูกเรียกได้ ให้เพิ่มโฟลเดอร์ `bin` ของ Go ลง PATH ก่อน
+เช่น Windows (Git Bash): `export PATH="$HOME/sdk/go/bin:$PATH"`
+หรือ macOS/Linux: `export PATH="/usr/local/go/bin:$PATH"`
 
 ตรวจสอบ: `GET http://127.0.0.1:8080/api/v1/health`
 
