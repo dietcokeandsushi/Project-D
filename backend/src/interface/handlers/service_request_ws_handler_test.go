@@ -41,14 +41,19 @@ func (fakeUsers) FindByID(_ context.Context, id string) (*domain.User, error) {
 }
 
 // dialEvents opens a test websocket to the handler and sends the token
-// as the first message, the same way the app does.
-func dialEvents(t *testing.T, srvURL, token string) *websocket.Conn {
+// as the first message, the same way the app does. If origin is not
+// empty it is sent as the browser Origin header of the handshake.
+func dialEvents(t *testing.T, srvURL, token, origin string) *websocket.Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	url := "ws" + strings.TrimPrefix(srvURL, "http") + "/events"
-	conn, _, err := websocket.Dial(ctx, url, nil)
+	opts := &websocket.DialOptions{}
+	if origin != "" {
+		opts.HTTPHeader = http.Header{"Origin": []string{origin}}
+	}
+	conn, _, err := websocket.Dial(ctx, url, opts)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -78,7 +83,7 @@ func TestEventsSendsConnectedThenChangeToCustomer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(handler.Events))
 	defer srv.Close()
 
-	conn := dialEvents(t, srv.URL, "customer-token")
+	conn := dialEvents(t, srv.URL, "customer-token", "")
 	if got := readText(t, conn); got != `{"type":"connected"}` {
 		t.Fatalf("first message = %q, want connected", got)
 	}
@@ -106,7 +111,7 @@ func TestEventsRejectsBadToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(handler.Events))
 	defer srv.Close()
 
-	conn := dialEvents(t, srv.URL, "wrong-token")
+	conn := dialEvents(t, srv.URL, "wrong-token", "")
 	got := readText(t, conn)
 	if got != `{"type":"auth.failed"}` {
 		t.Fatalf("message = %q, want auth.failed", got)
@@ -119,7 +124,7 @@ func TestEventsShopOwnerSeesPendingThenOwnAccepted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(handler.Events))
 	defer srv.Close()
 
-	conn := dialEvents(t, srv.URL, "shop-token")
+	conn := dialEvents(t, srv.URL, "shop-token", "")
 	if got := readText(t, conn); got != `{"type":"connected"}` {
 		t.Fatalf("first message = %q, want connected", got)
 	}
@@ -144,5 +149,52 @@ func TestEventsShopOwnerSeesPendingThenOwnAccepted(t *testing.T) {
 	got := readText(t, conn)
 	if !strings.Contains(got, `"requestId":"r2"`) {
 		t.Fatalf("message = %q, want r2 (own shop accepted)", got)
+	}
+}
+func TestEventsAllowsConfiguredBrowserOrigin(t *testing.T) {
+	hub := realtime.NewHub()
+	// The preview page runs on another port than the API, so its Origin
+	// host differs from the request Host. The handler must allow it
+	// because it is in the configured origins list.
+	handler := NewServiceRequestWSHandler(hub, fakeTokens{}, fakeUsers{}, "http://127.0.0.1:8091")
+	srv := httptest.NewServer(http.HandlerFunc(handler.Events))
+	defer srv.Close()
+
+	conn := dialEvents(t, srv.URL, "customer-token", "http://127.0.0.1:8091")
+	if got := readText(t, conn); got != `{"type":"connected"}` {
+		t.Fatalf("first message = %q, want connected", got)
+	}
+}
+
+func TestEventsRejectsUnlistedBrowserOrigin(t *testing.T) {
+	hub := realtime.NewHub()
+	handler := NewServiceRequestWSHandler(hub, fakeTokens{}, fakeUsers{}, "http://127.0.0.1:8091")
+	srv := httptest.NewServer(http.HandlerFunc(handler.Events))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/events"
+	_, resp, err := websocket.Dial(ctx, url, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": []string{"http://evil.example:9999"}},
+	})
+	if err == nil {
+		t.Fatal("dial with unlisted origin succeeded, want rejection")
+	}
+	if resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %v, want 403", resp)
+	}
+}
+
+func TestOriginHosts(t *testing.T) {
+	got := originHosts([]string{" http://127.0.0.1:8091 ", "", "example.com:8080"})
+	want := []string{"127.0.0.1:8091", "example.com:8080"}
+	if len(got) != len(want) {
+		t.Fatalf("originHosts = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("originHosts[%d] = %q, want %q", i, got[i], want[i])
+		}
 	}
 }

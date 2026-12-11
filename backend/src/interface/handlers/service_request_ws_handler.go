@@ -65,24 +65,13 @@ type serviceRequestEventMessage struct {
 	At        time.Time `json:"at"`
 }
 
-// acceptOptions picks the library settings for this endpoint. Origin
-// checks stay on (same-host browser origins pass, and the request host
-// is always allowed), matching how the endpoint is served in practice.
-func (h *ServiceRequestWSHandler) acceptOptions() *websocket.AcceptOptions {
-	opts := &websocket.AcceptOptions{}
-	if len(h.origins) > 0 {
-		opts.OriginPatterns = h.origins
-	}
-	return opts
-}
-
 // Events upgrades the connection and streams change events until the
 // client goes away. Browsers cannot send an Authorization header on a
 // WebSocket, and the app uses one code path on every platform, so the
 // client sends its token as the first text message ({"token": "..."}).
 // The handler checks that token here instead of trusting the upgrade.
 func (h *ServiceRequestWSHandler) Events(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, h.acceptOptions())
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.origins})
 	if err != nil {
 		slog.Debug("websocket_accept_failed", "error", err)
 		return
@@ -94,7 +83,7 @@ func (h *ServiceRequestWSHandler) Events(w http.ResponseWriter, r *http.Request)
 
 	actor, err := h.readActorFromFirstMessage(r.Context(), conn)
 	if err != nil {
-		writeWS(ctxWrite(r.Context()), conn, `{"type":"auth.failed"}`)
+		writeWS(r.Context(), conn, `{"type":"auth.failed"}`)
 		return
 	}
 
@@ -147,8 +136,6 @@ func writeWS(ctx context.Context, conn *websocket.Conn, text string) error {
 	defer cancel()
 	return conn.Write(writeCtx, websocket.MessageText, []byte(text))
 }
-
-func ctxWrite(ctx context.Context) context.Context { return ctx }
 
 // readActorFromFirstMessage reads the login token the client sends as
 // its first text frame, checks it, and returns the matching actor.

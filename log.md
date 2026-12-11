@@ -426,3 +426,12 @@
 ตรวจ:
 - `gofmt`, `go vet ./...`, `go test ./...` ผ่านทุก package รวมเทสต์ handler ใหม่ 3 เคส และ `flutter test` ผ่าน 3/3 (frontend ไม่ได้แก้)
 - ทดสอบจริงกับ API โลคอล 8081 + MongoDB โลคอลด้วย bun client: ล็อกอินลูกค้าและอู่ → ทั้งคู่ได้รับ `connected` → สร้างคำขอได้ 201 ทั้งสองฝั่งได้รับอีเวนต์ `pending` ทันที → อู่ accept ได้ 200 ทั้งสองฝั่งได้รับอีเวนต์ `accepted` ทันที; ทดสอบแยก: ต่อ WebSocket ด้วย header `Origin: http://127.0.0.1:8091` (เหมือนเบราว์เซอร์ preview) ต่อสำเร็จและได้รับ `connected`
+## 2026-12-11 — เก็บ helper ใน WebSocket handler + เทสต์ถาวรเรื่อง origin เบราว์เซอร์
+
+ทำ:
+- backend: ลบ helper ที่ไม่จำเป็น 2 ตัวใน `service_request_ws_handler.go` — `ctxWrite` (คืน context เดิมตรง ๆ ใช้ครั้งเดียว) และ `acceptOptions()` (สร้าง `AcceptOptions` ที่มี field เดียว ให้ inline ที่จุดเรียก `websocket.Accept` แทน); พฤติกรรมเดิมทุกอย่างคงไว้ (endpoint, token เป็นข้อความแรก, hub, ping 30 วินาที, origin patterns จาก `CORS_ORIGINS`)
+- backend: เพิ่มเทสต์ถาวร 3 เคสใน `service_request_ws_handler_test.go` — origin ที่อยู่ในรายการที่ตั้งค่า (จำลองหน้า preview คนละพอร์ต) ต่อได้และได้ `connected`; origin ที่ไม่อยู่ในรายการถูกปฏิเสธตอน handshake (403); `originHosts` แปลง origin เต็มเป็น host pattern และข้ามค่าที่ว่าง
+
+ตรวจ:
+- `gofmt`, `go vet ./...`, `go test ./...` ผ่านทุก package (handler 6/6 เคส รวม 3 เคสเดิมและ origin ใหม่ 3 เคส), `flutter test` ผ่าน 3/3
+- ทดสอบจริงกับ API โลคอล 8081 อีกรอบหลังแก้: ลูกค้าและอู่ได้รับ `connected` → สร้างคำขอ 201 ทั้งสองฝั่งเห็น `pending` ทันที → อู่รับงาน 200 ทั้งสองฝั่งเห็น `accepted` ทันที; ต่อด้วย Origin ของเบราว์เซอร์ preview ต่อสำเร็จและได้ `connected`
