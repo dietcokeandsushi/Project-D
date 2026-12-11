@@ -54,7 +54,7 @@
 | --- | --- | --- | --- | --- |
 | REQ-R1 | ลูกค้าสร้างคำขอเรียกรถสไลด์/ช่างนอกสถานที่ พร้อมสถานที่และอาการ | `POST /api/v1/service-requests` | `service_requests` | tested |
 | REQ-R2 | ลูกค้าเห็นเฉพาะคำขอของตัวเอง กรองตามสถานะได้ | `GET /api/v1/service-requests/mine` | `service_requests` | tested |
-| REQ-R3 | อู่เห็นเฉพาะคำขอที่ยังไม่มีใครรับ และรับงานได้ครั้งเดียว | `GET /api/v1/service-requests/available`, `POST /{id}/accept` | `service_requests` | tested |
+| REQ-R3 | อู่เห็นเฉพาะคำขอที่ยังไม่มีใครรับ และรับงานได้ครั้งเดียว (accept แบบ atomic มีเงื่อนไข `pending` ฝั่ง MongoDB — พร้อมกันได้ผู้ชนะเดียว, คนอื่น 422) | `GET /api/v1/service-requests/available`, `POST /{id}/accept`, `GET /api/v1/service-requests/shop-jobs` (งานที่อู่ตัวเองรับแล้ว) | `service_requests` | tested |
 | REQ-R4 | อู่ที่รับงานเลื่อนสถานะ accepted → onTheWay → arrived → completed ตามลำดับ | `PUT /api/v1/service-requests/{id}/status` | `service_requests` | tested |
 | REQ-R5 | ลูกค้ายกเลิกได้ก่อนช่างถึง และยกเลิกซ้ำไม่ได้ | `POST /api/v1/service-requests/{id}/cancel` | `service_requests` | tested |
 | REQ-R6 | คนอื่น/อู่ที่ไม่ได้เป็นเจ้าของงานดูหรือเปลี่ยนสถานะไม่ได้ (403) | ทุก endpoint ของ `/service-requests` | — | tested |

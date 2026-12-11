@@ -326,3 +326,16 @@
 - `git init` + 2 commit บน branch `main` (147 ไฟล์) แล้ว push ขึ้น https://github.com/dietcokeandsushi/Project-D
 
 ตรวจ: `git ls-remote` เห็น `refs/heads/main` ตรงกับ commit local, `git status` สะอาด, ไม่มีไฟล์ `.env`/`.env.local` ถูก track
+
+## 2026-12-11 — แก้ race รับงานให้ atomic + endpoint งานของอู่
+
+ทำ:
+- backend: `ServiceRequestRepository.Accept` ใช้ `FindOneAndUpdate` ตัวเดียว filter `{_id, status: pending}` ตั้ง status=`accepted`, `shop_id`, `updated_at` และ `$push` history; ถ้าเงื่อนไขไม่ตรง ค้น `_id` อีกครั้งเพื่อแยก 404 (ไม่พบคำขอ) ออกจาก 422 "งานนี้มีอู่รับไปแล้ว" (ฟิลด์ `status`)
+- เพิ่ม `domain.ErrAlreadyTaken`, usecase map เป็น validation 422; เช็ค `FindByID` ก่อนเรียก repository เพื่อ fail fast กับ id ที่ผิดรูปแบบ
+- endpoint ใหม่ `GET /service-requests/shop-jobs` (shop resolve จาก `users.shop_id` ของผู้ใช้เอง; admin ที่ไม่มี shop ของตัวเองได้ลิสต์ว่าง; กรอง `status` ได้แบบ `/mine`)
+- frontend: `fetchShopJobs()` ใน `service_request_repository.dart`; หน้า `shop_requests_page` โหลด available + shop-jobs คู่ขนาน (`Future.wait`) และ reload ทั้งคู่หลัง accept/เปลี่ยนสถานะแทนการแก้ลิสต์ใน memory
+
+ตรวจ:
+- ทดสอบ race จริงกับ Atlas ด้วยโปรแกรมชั่วคราว (ลบออกแล้ว): สร้างคำขอ → อู่ 2 แห่ง accept พร้อมกันได้ 200/422 เพียงผู้ชนะเดียว; loser retry ได้ 422 "งานนี้มีอู่รับไปแล้ว"; winner `shop-jobs` totalCount=1 เจองาน, loser totalCount=0; customer เรียก `shop-jobs` ได้ 403; ลบข้อมูลทดสอบออกจาก Atlas แล้ว
+- `gofmt`, `go vet ./...`, `go build ./...` ผ่าน; `flutter analyze` เหลือแต่ info เดิม; `flutter build web --release` ผ่าน
+- อัปเดต `API_CONTRACT.md` (endpoint `shop-jobs` + กฎ accept แบบ atomic) และ `README.md`

@@ -9,6 +9,7 @@ var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrForbidden          = errors.New("you do not have permission for this action")
 	ErrShopMissing        = errors.New("shop not found for this account")
+	ErrAlreadyTaken       = errors.New("request already taken by another shop")
 	ErrCodeTaken          = errors.New("code is already used")
 )
 

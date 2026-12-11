@@ -95,6 +95,9 @@ type ServiceRequestRepository interface {
 	Create(ctx context.Context, request *ServiceRequest) error
 	FindByID(ctx context.Context, id string) (*ServiceRequest, error)
 	Update(ctx context.Context, request *ServiceRequest) error
+	// Accept atomically sets shop and status only while status is still pending.
+	// It returns ErrAlreadyTaken when another shop won the race.
+	Accept(ctx context.Context, id string, shopID string, event ServiceRequestEvent) (*ServiceRequest, error)
 	List(ctx context.Context, filter ServiceRequestFilter, page int64, pageSize int64) ([]ServiceRequest, int64, error)
 }
 

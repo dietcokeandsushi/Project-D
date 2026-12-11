@@ -235,6 +235,7 @@ Response:
 | POST | `/service-requests` | customer, admin | `201` สร้างคำขอ (status `pending`) |
 | GET | `/service-requests/mine?status=&page=&pageSize=` | เจ้าของคำขอ | รายการคำขอของฉัน (PagedResult) |
 | GET | `/service-requests/available?province=&page=&pageSize=` | shopOwner, admin | คำขอที่ยังไม่มีอู่รับ (PagedResult) |
+| GET | `/service-requests/shop-jobs?status=&page=&pageSize=` | shopOwner, admin | งานที่อู่ของผู้ใช้รับแล้ว (shop มาจากบัญชี ไม่ต้องส่ง shopId) (PagedResult) |
 | GET | `/service-requests/{id}` | ลูกค้าเจ้าของ, อู่ที่รับงาน, admin | `200` หรือ `404`/`403` |
 | POST | `/service-requests/{id}/accept` | shopOwner, admin | `200` อู่รับงาน (ตั้ง `shopId`, status `accepted`) |
 | PUT | `/service-requests/{id}/status` | อู่ที่รับงาน, admin | `200` เปลี่ยนสถานะ |
@@ -261,16 +262,16 @@ Request body ของ `POST /service-requests`:
 - `serviceCodes` ไม่ส่งได้; ถ้าส่งต้องมีอยู่จริง (ไม่ครบ → `422`)
 - `symptomIds` เก็บไว้อ้างอิงเท่านั้น ยังไม่ตรวจสอบ
 
-Query ของ `/mine` และ `/available` (เหมือน list อื่นทุกตัว):
+Query ของ `/mine`, `/available` และ `/shop-jobs` (เหมือน list อื่นทุกตัว):
 
 | ชื่อ | ค่า | ค่าเริ่มต้น |
 | --- | --- | --- |
 | `page` | เริ่มที่ 1, ค่าที่น้อยกว่า 1 ถูกปรับเป็น 1 | 1 |
 | `pageSize` | 1–100 (เกิน 100 ลูกตัดเหลือ 100) | 20 |
-| `status` | (`/mine` เท่านั้น) `pending`, `accepted`, `onTheWay`, `arrived`, `completed`, `cancelled`; ค่าอื่น → `422` | ไม่กรอง |
+| `status` | (`/mine` และ `/shop-jobs` เท่านั้น) `pending`, `accepted`, `onTheWay`, `arrived`, `completed`, `cancelled`; ค่าอื่น → `422` | ไม่กรอง |
 | `province` | (`/available` เท่านั้น) จังหวัด ตรงตัว | ไม่กรอง |
 
-ทั้งสอง endpoint คืน `{ items, totalCount, page, pageSize }` โดย `totalCount` คือจำนวนทั้งหมดที่ตรงเงื่อนไข ไม่ใช่จำนวนในหน้านี้
+ทั้งสาม endpoint คืน `{ items, totalCount, page, pageSize }` โดย `totalCount` คือจำนวนทั้งหมดที่ตรงเงื่อนไข ไม่ใช่จำนวนในหน้านี้
 
 สถานะ (`status`) และลำดับที่อนุญาต:
 
@@ -287,7 +288,7 @@ Query ของ `/mine` และ `/available` (เหมือน list อื�
 
 - อู่ตั้ง `pending` = ปล่อยงานคืนระบบ (`shopId` ถูกล้าง เป็น `""` อู่ใหม่รับได้)
 - ลูกค้ายกเลิกไม่ได้เมื่อ status เป็น `arrived`, `completed` หรือ `cancelled` (`422`)
-- `accept` คำขอที่ถูกอู่รับแล้ว → `422`
+- `accept` ใช้การอัปเดตแบบมีเงื่อนไข `status=pending` ครั้งเดียวฝั่ง MongoDB ดังนั้นอู่รับงานเดียวกันได้เพียงแห่งเดียว; ผู้แพ้ได้ `422` ที่ฟิลด์ `status` ข้อความ "งานนี้มีอู่รับไปแล้ว" (คำขอไม่มีอยู่จริงได้ `404`)
 - อู่ที่ไม่ได้เป็นเจ้าของงานเปลี่ยนสถานะ → `403`
 
 Body ของ `PUT /service-requests/{id}/status`:

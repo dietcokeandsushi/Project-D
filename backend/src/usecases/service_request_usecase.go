@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -149,6 +150,34 @@ func (u *ServiceRequestUsecase) Mine(ctx context.Context, actor domain.Actor, st
 	return u.requests.List(ctx, filter, page, pageSize)
 }
 
+// ShopJobs lists the active jobs of the shop of the logged-in owner.
+func (u *ServiceRequestUsecase) ShopJobs(ctx context.Context, actor domain.Actor, status string, page int64, pageSize int64) ([]domain.ServiceRequest, int64, error) {
+	if actor.Role != domain.RoleShopOwner && !actor.IsAdmin() {
+		return nil, 0, domain.ErrForbidden
+	}
+
+	shopID, err := u.shopIDForActor(ctx, actor)
+	if err != nil {
+		// An admin has no own shop, so the list is empty.
+		if actor.IsAdmin() && errors.Is(err, domain.ErrShopMissing) {
+			return []domain.ServiceRequest{}, 0, nil
+		}
+		return nil, 0, err
+	}
+
+	filter := domain.ServiceRequestFilter{ShopID: shopID}
+	if strings.TrimSpace(status) != "" {
+		statusValue := domain.ServiceRequestStatus(strings.TrimSpace(status))
+		if !domain.IsValidServiceRequestStatus(statusValue) {
+			validation := domain.NewValidationError()
+			validation.Add("status", "status ไม่ถูกต้อง")
+			return nil, 0, validation
+		}
+		filter.Status = string(statusValue)
+	}
+	return u.requests.List(ctx, filter, page, pageSize)
+}
+
 // Available lists the pending requests a shop can accept.
 func (u *ServiceRequestUsecase) Available(ctx context.Context, actor domain.Actor, province string, page int64, pageSize int64) ([]domain.ServiceRequest, int64, error) {
 	if actor.Role != domain.RoleShopOwner && !actor.IsAdmin() {
@@ -177,14 +206,9 @@ func (u *ServiceRequestUsecase) Accept(ctx context.Context, actor domain.Actor, 
 		return nil, domain.ErrForbidden
 	}
 
-	request, err := u.requests.FindByID(ctx, id)
-	if err != nil {
+	// Fail fast for a bad id before we touch the database.
+	if _, err := u.requests.FindByID(ctx, id); err != nil {
 		return nil, err
-	}
-	if request.Status != domain.RequestPending {
-		validation := domain.NewValidationError()
-		validation.Add("status", "รับงานได้เฉพาะคำขอที่ยังไม่มีอู่รับ")
-		return nil, validation
 	}
 
 	targetShopID, err := u.resolveShopID(ctx, actor, shopID)
@@ -193,20 +217,24 @@ func (u *ServiceRequestUsecase) Accept(ctx context.Context, actor domain.Actor, 
 	}
 
 	now := time.Now().UTC()
-	request.ShopID = targetShopID
-	request.Status = domain.RequestAccepted
-	request.History = append(request.History, domain.ServiceRequestEvent{
+	event := domain.ServiceRequestEvent{
 		Status:  domain.RequestAccepted,
 		Note:    "อู่รับงานแล้ว",
 		ActorID: actor.UserID,
 		At:      now,
-	})
-	request.UpdatedAt = now
+	}
 
-	if err := u.requests.Update(ctx, request); err != nil {
+	// One atomic update in MongoDB decides the winner.
+	accepted, err := u.requests.Accept(ctx, id, targetShopID, event)
+	if err != nil {
+		if errors.Is(err, domain.ErrAlreadyTaken) {
+			validation := domain.NewValidationError()
+			validation.Add("status", "งานนี้มีอู่รับไปแล้ว")
+			return nil, validation
+		}
 		return nil, err
 	}
-	return request, nil
+	return accepted, nil
 }
 
 // ChangeStatus moves a request along the shop workflow.

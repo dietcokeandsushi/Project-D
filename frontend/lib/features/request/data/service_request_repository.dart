@@ -124,6 +124,12 @@ class ServiceRequestRepository {
     return _items(body);
   }
 
+  /// Jobs the shop of the logged-in owner has already taken.
+  Future<List<ServiceRequestItem>> fetchShopJobs() async {
+    final body = await _apiClient.get('/service-requests/shop-jobs', query: {'pageSize': '20'});
+    return _items(body);
+  }
+
   Future<ServiceRequestItem> fetchOne(String id) async {
     final body = await _apiClient.get('/service-requests/$id');
     return ServiceRequestItem.fromJson(body);

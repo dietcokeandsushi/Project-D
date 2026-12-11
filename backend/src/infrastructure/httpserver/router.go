@@ -59,6 +59,7 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	mux.Handle("POST "+api+"/service-requests", requireLogin(http.HandlerFunc(deps.ServiceRequests.Create)))
 	mux.Handle("GET "+api+"/service-requests/mine", requireLogin(http.HandlerFunc(deps.ServiceRequests.Mine)))
+	mux.Handle("GET "+api+"/service-requests/shop-jobs", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.ShopJobs))))
 	mux.Handle("GET "+api+"/service-requests/available", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.Available))))
 	mux.Handle("GET "+api+"/service-requests/{id}", requireLogin(http.HandlerFunc(deps.ServiceRequests.Get)))
 	mux.Handle("POST "+api+"/service-requests/{id}/accept", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.Accept))))

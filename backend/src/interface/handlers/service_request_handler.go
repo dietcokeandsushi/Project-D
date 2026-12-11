@@ -170,6 +170,33 @@ func (h *ServiceRequestHandler) Available(w http.ResponseWriter, r *http.Request
 	})
 }
 
+// ShopJobs returns the jobs the shop of the logged-in owner has taken.
+func (h *ServiceRequestHandler) ShopJobs(w http.ResponseWriter, r *http.Request) {
+	actor, ok := middleware.ActorFrom(r.Context())
+	if !ok {
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "ต้องเข้าสู่ระบบก่อน", nil)
+		return
+	}
+
+	page, pageSize := pagination(r, h.defaults.PageSize, h.defaults.MaxSize)
+	requests, total, err := h.requests.ShopJobs(r.Context(), actor, r.URL.Query().Get("status"), page, pageSize)
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+
+	items := make([]serviceRequestResponse, 0, len(requests))
+	for i := range requests {
+		items = append(items, toServiceRequestResponse(&requests[i]))
+	}
+	writeJSON(w, http.StatusOK, PagedResult[serviceRequestResponse]{
+		Items:      items,
+		TotalCount: total,
+		Page:       page,
+		PageSize:   pageSize,
+	})
+}
+
 // Get returns one request.
 func (h *ServiceRequestHandler) Get(w http.ResponseWriter, r *http.Request) {
 	actor, ok := middleware.ActorFrom(r.Context())

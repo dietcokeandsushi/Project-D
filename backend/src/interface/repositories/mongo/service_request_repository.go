@@ -105,6 +105,60 @@ func (r *serviceRequestRepository) Update(ctx context.Context, request *domain.S
 	return nil
 }
 
+// Accept takes a pending request in one atomic update.
+// The filter includes status=pending, so only one shop can win.
+func (r *serviceRequestRepository) Accept(ctx context.Context, id string, shopID string, event domain.ServiceRequestEvent) (*domain.ServiceRequest, error) {
+	objectID, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		return nil, domain.ErrNotFound
+	}
+	shopObjectID, err := primitive.ObjectIDFromHex(shopID)
+	if err != nil {
+		return nil, domain.ErrNotFound
+	}
+
+	filter := bson.M{
+		"_id":    objectID,
+		"status": string(domain.RequestPending),
+	}
+	update := bson.M{
+		"$set": bson.M{
+			"status":     string(domain.RequestAccepted),
+			"shop_id":    shopObjectID,
+			"updated_at": event.At,
+		},
+		"$push": bson.M{"history": requestEventDocument{
+			Status:  string(event.Status),
+			Note:    event.Note,
+			ActorID: event.ActorID,
+			At:      event.At,
+		}},
+	}
+
+	var document serviceRequestDocument
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
+	if err := r.collection.FindOneAndUpdate(ctx, filter, update, opts).Decode(&document); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return r.alreadyTaken(ctx, objectID)
+		}
+		return nil, err
+	}
+	return toServiceRequestEntity(document), nil
+}
+
+// alreadyTaken decides why an accept did not match: not found, or another shop won.
+func (r *serviceRequestRepository) alreadyTaken(ctx context.Context, objectID primitive.ObjectID) (*domain.ServiceRequest, error) {
+	var document serviceRequestDocument
+	err := r.collection.FindOne(ctx, bson.M{"_id": objectID}).Decode(&document)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+	return nil, domain.ErrAlreadyTaken
+}
+
 func (r *serviceRequestRepository) List(ctx context.Context, filter domain.ServiceRequestFilter, page int64, pageSize int64) ([]domain.ServiceRequest, int64, error) {
 	query := bson.M{}
 

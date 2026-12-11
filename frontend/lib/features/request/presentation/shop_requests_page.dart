@@ -41,8 +41,8 @@ class ShopRequestsPage extends StatefulWidget {
 
 class _ShopRequestsPageState extends State<ShopRequestsPage> {
   List<ServiceRequestItem> _available = const [];
-  /// Jobs this shop took in this session, newest first.
-  final List<ServiceRequestItem> _jobs = [];
+  /// Jobs this shop has taken, loaded from the API.
+  List<ServiceRequestItem> _jobs = const [];
   bool _isLoading = true;
   String? _error;
   String? _busyId;
@@ -59,12 +59,16 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
       _error = null;
     });
     try {
-      final available = await widget.repository.fetchAvailable();
+      final results = await Future.wait([
+        widget.repository.fetchAvailable(),
+        widget.repository.fetchShopJobs(),
+      ]);
       if (!mounted) {
         return;
       }
       setState(() {
-        _available = available;
+        _available = results[0];
+        _jobs = results[1];
         _isLoading = false;
       });
     } on ApiException catch (error) {
@@ -87,10 +91,10 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
       }
       setState(() {
         _available = _available.where((item) => item.id != accepted.id).toList();
-        _jobs.insert(0, accepted);
         _busyId = null;
       });
       _showMessage('รับงานแล้ว กดที่งานเพื่อเปลี่ยนสถานะ');
+      await _load();
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -111,22 +115,9 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
       if (!mounted) {
         return;
       }
-      setState(() {
-        _busyId = null;
-        if (next == 'pending') {
-          // The job goes back to the pool, so another shop can take it.
-          _jobs.removeWhere((item) => item.id == updated.id);
-        } else {
-          final index = _jobs.indexWhere((item) => item.id == updated.id);
-          if (index >= 0) {
-            _jobs[index] = updated;
-          }
-        }
-      });
+      setState(() => _busyId = null);
       _showMessage('อัปเดตสถานะเป็น "${requestStatusText(updated.status)}" แล้ว');
-      if (next == 'pending') {
-        await _load();
-      }
+      await _load();
     } on ApiException catch (error) {
       if (!mounted) {
         return;
