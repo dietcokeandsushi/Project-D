@@ -317,3 +317,12 @@
 แก้บั๊กที่เจอ: ปุ่ม "รับงาน" ไม่แสดงใน release build เพราะ `Row` + `Spacer()` ใน Column — เปลี่ยนเป็น `Align(alignment: centerRight)` และแสดง spinner ผ่านข้อความปุ่มแทน
 
 ต่อไป: WebSocket แจ้งสถานะเรียลไทม์
+
+## 2026-12-11 — ขึ้น GitHub
+
+ทำ:
+- เพิ่ม `README.md` ที่ root: โครงสร้างโปรเจกต์, วิธีตั้งค่า MongoDB Atlas, ตัวแปร env ทั้งหมดของ backend (พร้อมค่าที่จำเป็นและค่าเริ่มต้น), วิธีรัน seed/API/Flutter, build web, บัญชีตัวอย่าง, ภาพรวม API
+- เพิ่ม `.gitignore` ที่ root: กัน `.env`, `.env.local`, `frontend/build`, `.dart_tool`, `.idea`, `preview-*.png`, `.freebuff`
+- `git init` + 2 commit บน branch `main` (147 ไฟล์) แล้ว push ขึ้น https://github.com/dietcokeandsushi/Project-D
+
+ตรวจ: `git ls-remote` เห็น `refs/heads/main` ตรงกับ commit local, `git status` สะอาด, ไม่มีไฟล์ `.env`/`.env.local` ถูก track
