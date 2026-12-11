@@ -3,6 +3,7 @@ module vehicleassist
 go 1.27.5
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/joho/godotenv v1.5.1
 	go.mongodb.org/mongo-driver v1.17.10

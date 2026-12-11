@@ -6,8 +6,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"vehicleassist/src/domain"
 	"vehicleassist/src/infrastructure/realtime"
@@ -15,9 +18,10 @@ import (
 
 // ServiceRequestWSHandler serves the WebSocket stream of request changes.
 type ServiceRequestWSHandler struct {
-	hub    *realtime.Hub
-	tokens tokenVerifier
-	users  userShopLookup
+	hub     *realtime.Hub
+	tokens  tokenVerifier
+	users   userShopLookup
+	origins []string
 }
 
 // tokenVerifier checks a login token. It matches security.TokenManager.
@@ -30,9 +34,28 @@ type userShopLookup interface {
 	FindByID(ctx context.Context, userID string) (*domain.User, error)
 }
 
-// NewServiceRequestWSHandler builds the handler.
-func NewServiceRequestWSHandler(hub *realtime.Hub, tokens tokenVerifier, users userShopLookup) *ServiceRequestWSHandler {
-	return &ServiceRequestWSHandler{hub: hub, tokens: tokens, users: users}
+// NewServiceRequestWSHandler builds the handler. origins are the
+// allowed browser origins (the same list as CORS_ORIGINS): the library
+// matches each entry as a host pattern, so plain origins work as hosts.
+func NewServiceRequestWSHandler(hub *realtime.Hub, tokens tokenVerifier, users userShopLookup, origins ...string) *ServiceRequestWSHandler {
+	return &ServiceRequestWSHandler{hub: hub, tokens: tokens, users: users, origins: originHosts(origins)}
+}
+
+// originHosts turns full origins (http://host:port) into the host
+// patterns the library matches against.
+func originHosts(origins []string) []string {
+	hosts := make([]string, 0, len(origins))
+	for _, origin := range origins {
+		value := strings.TrimSpace(origin)
+		if value == "" {
+			continue
+		}
+		if parsed, err := url.Parse(value); err == nil && parsed.Host != "" {
+			value = parsed.Host
+		}
+		hosts = append(hosts, value)
+	}
+	return hosts
 }
 
 type serviceRequestEventMessage struct {
@@ -42,39 +65,59 @@ type serviceRequestEventMessage struct {
 	At        time.Time `json:"at"`
 }
 
+// acceptOptions picks the library settings for this endpoint. Origin
+// checks stay on (same-host browser origins pass, and the request host
+// is always allowed), matching how the endpoint is served in practice.
+func (h *ServiceRequestWSHandler) acceptOptions() *websocket.AcceptOptions {
+	opts := &websocket.AcceptOptions{}
+	if len(h.origins) > 0 {
+		opts.OriginPatterns = h.origins
+	}
+	return opts
+}
+
 // Events upgrades the connection and streams change events until the
 // client goes away. Browsers cannot send an Authorization header on a
 // WebSocket, and the app uses one code path on every platform, so the
-// client sends its token as the first text message ({\"token\": \"...\"}).
+// client sends its token as the first text message ({"token": "..."}).
 // The handler checks that token here instead of trusting the upgrade.
 func (h *ServiceRequestWSHandler) Events(w http.ResponseWriter, r *http.Request) {
-	conn, err := upgradeWebSocket(w, r)
+	conn, err := websocket.Accept(w, r, h.acceptOptions())
 	if err != nil {
-		slog.Debug("websocket_upgrade_failed", "error", err)
+		slog.Debug("websocket_accept_failed", "error", err)
 		return
 	}
-	defer conn.Close()
+	defer conn.CloseNow()
 
-	actor, err := h.readActorFromFirstMessage(conn)
+	// Small first message only; the full stream deadline is set below.
+	conn.SetReadLimit(8 << 10)
+
+	actor, err := h.readActorFromFirstMessage(r.Context(), conn)
 	if err != nil {
-		_ = conn.WriteText(`{"type":"auth.failed"}`)
+		writeWS(ctxWrite(r.Context()), conn, `{"type":"auth.failed"}`)
 		return
 	}
 
 	events, remove := h.hub.Register(actor, h.shopIDForActor(r.Context(), actor))
 	defer remove()
 
-	_ = conn.WriteText(`{"type":"connected"}`)
+	if err := writeWS(r.Context(), conn, `{"type":"connected"}`); err != nil {
+		return
+	}
+
+	// The client sends nothing after the token. CloseRead watches for the
+	// peer going away so a dead connection does not block here forever.
+	ctx := conn.CloseRead(r.Context())
 
 	ping := time.NewTicker(30 * time.Second)
 	defer ping.Stop()
 
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
 		case <-ping.C:
-			if err := conn.WriteText("ping"); err != nil {
+			if err := writeWS(ctx, conn, "ping"); err != nil {
 				return
 			}
 		case event, open := <-events:
@@ -90,18 +133,30 @@ func (h *ServiceRequestWSHandler) Events(w http.ResponseWriter, r *http.Request)
 			if err != nil {
 				continue
 			}
-			if err := conn.WriteText(string(payload)); err != nil {
+			if err := writeWS(ctx, conn, string(payload)); err != nil {
 				return
 			}
 		}
 	}
 }
 
+// writeWS sends one text message with a short deadline so a stuck client
+// cannot block the handler goroutine.
+func writeWS(ctx context.Context, conn *websocket.Conn, text string) error {
+	writeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return conn.Write(writeCtx, websocket.MessageText, []byte(text))
+}
+
+func ctxWrite(ctx context.Context) context.Context { return ctx }
+
 // readActorFromFirstMessage reads the login token the client sends as
 // its first text frame, checks it, and returns the matching actor.
-func (h *ServiceRequestWSHandler) readActorFromFirstMessage(conn *wsConn) (domain.Actor, error) {
-	_ = conn.conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	_, payload, err := conn.ReadFrame()
+func (h *ServiceRequestWSHandler) readActorFromFirstMessage(ctx context.Context, conn *websocket.Conn) (domain.Actor, error) {
+	readCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	_, payload, err := conn.Read(readCtx)
 	if err != nil {
 		return domain.Actor{}, err
 	}
@@ -122,6 +177,7 @@ func (h *ServiceRequestWSHandler) readActorFromFirstMessage(conn *wsConn) (domai
 	if !domain.IsValidRole(domain.Role(role)) {
 		return domain.Actor{}, errors.New("invalid role")
 	}
+	_ = conn.CloseRead(ctx)
 	return domain.Actor{UserID: userID, Role: domain.Role(role)}, nil
 }
 

@@ -84,7 +84,7 @@ func main() {
 		Knowledge:            handlers.NewKnowledgeHandler(knowledgeUsecase, paginationDefaults),
 		Analysis:             handlers.NewAnalysisHandler(troubleshootUsecase, estimateUsecase),
 		ServiceRequests:      handlers.NewServiceRequestHandler(serviceRequestUsecase, paginationDefaults),
-		ServiceRequestEvents: handlers.NewServiceRequestWSHandler(eventHub, tokens, userRepository),
+		ServiceRequestEvents: handlers.NewServiceRequestWSHandler(eventHub, tokens, userRepository, cfg.CORSOrigins...),
 	})
 
 	server := &http.Server{

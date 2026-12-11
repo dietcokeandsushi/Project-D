@@ -415,3 +415,14 @@
 - `gofmt`, `go vet ./...`, `go test ./...` ผ่าน (เพิ่ม unit test ใหม่: hub ส่งเฉพาะคนที่เกี่ยวข้อง + accept-key ตามตัวอย่าง RFC 6455 + frame encoding); `flutter analyze --no-fatal-warnings --no-fatal-infos` ผ่าน (info 20 รายการ), `flutter test` ผ่าน 3/3, `flutter build web --release` ผ่าน
 - ทดสอบ WebSocket จริงกับ API โลคอล 8081 + MongoDB โลคอลด้วย bun client: ล็อกอินลูกค้าและอู่ → ต่อ socket ทั้งคู่ได้ `connected` → สร้างคำขอได้ 201 และทั้งสองฝั่งได้รับ `service_request.changed` (pending) ทันที → อู่ accept ได้ 200 และทั้งสองฝั่งได้รับอีเวนต์ (accepted) ทันที
 - เปิด preview ที่ `http://127.0.0.1:8091` ให้ดู: ล็อกอินเจ้าของอู่แล้วเปิดหน้างานอู่ เห็นแถบ "อัปเดตล่าสุด 21:59:54 น. · อัปเดตทันทีเมื่อสถานะเปลี่ยน" และงานที่รับแล้ว 2 รายการจาก API จริง
+## 2026-12-11 — เปลี่ยน WebSocket เขียนเองเป็นไลบรารี coder/websocket
+
+ทำ:
+- backend: แทนโค้ด WebSocket ที่เขียนเอง (`websocket.go`: handshake RFC 6455, frame encode/decode, masking, ping/pong เอง) ด้วยไลบรารีที่ดูแลอยู่ `github.com/coder/websocket` v1.8.16 — ลบไฟล์ `websocket.go` และเทสต์เดิมของมันทิ้ง; `go.mod`/`go.sum` เพิ่มไลบรารีนี้ (dependency เดียวที่เพิ่ม)
+- คงเดิมทุกอย่างที่ผู้ใช้เห็น: endpoint `GET /api/v1/service-requests/events`, การส่ง token เป็นข้อความแรกหลังเชื่อมต่อแล้วตรวจด้วย `TokenManager` (ได้ `connected` หรือ `auth.failed`), ข้อความอีเวนต์ `service_request.changed` โครงสร้างเดิม, ping ทุก 30 วินาที และ `realtime.Hub` เดิมไม่แตะต้อง
+- handler เปลี่ยนเป็น `websocket.Accept`/`Conn.Read`/`Conn.Write`/`CloseRead` พร้อม deadline ต่อข้อความ 10 วินาที; ตั้ง `OriginPatterns` จาก `CORS_ORIGINS` (แปลง origin เต็มเป็น host pattern) เพราะค่าเริ่มต้นของไลบรารีอนุญาตเฉพาะ origin ที่เป็น host เดียวกัน — ถ้าไม่ตั้ง เบราว์เซอร์ preview (origin :8091 → API :8081) จะถูกปฏิเสธตอน handshake
+- เพิ่มเทสต์ใหม่ `service_request_ws_handler_test.go` (httptest + ไลบรารีเดียวกันฝั่ง client): ลูกค้าได้ `connected` แล้วได้รับอีเวนต์ของตัวเอง, token ผิดได้ `auth.failed`, เจ้าของอู่เห็นเฉพาะงาน `pending`/งานที่ร้านตัวเองรับ ไม่เห็นงานของอู่ที่รับไปก่อนหน้า
+
+ตรวจ:
+- `gofmt`, `go vet ./...`, `go test ./...` ผ่านทุก package รวมเทสต์ handler ใหม่ 3 เคส และ `flutter test` ผ่าน 3/3 (frontend ไม่ได้แก้)
+- ทดสอบจริงกับ API โลคอล 8081 + MongoDB โลคอลด้วย bun client: ล็อกอินลูกค้าและอู่ → ทั้งคู่ได้รับ `connected` → สร้างคำขอได้ 201 ทั้งสองฝั่งได้รับอีเวนต์ `pending` ทันที → อู่ accept ได้ 200 ทั้งสองฝั่งได้รับอีเวนต์ `accepted` ทันที; ทดสอบแยก: ต่อ WebSocket ด้วย header `Origin: http://127.0.0.1:8091` (เหมือนเบราว์เซอร์ preview) ต่อสำเร็จและได้รับ `connected`
