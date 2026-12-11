@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - name: Format check
+        working-directory: backend
+        run: |
+          bad=$(gofmt -l .)
+          if [ -n "$bad" ]; then
+            echo "Unformatted files:"
+            echo "$bad"
+            exit 1
+          fi
+      - name: Vet
+        working-directory: backend
+        run: go vet ./...
+      - name: Unit tests
+        working-directory: backend
+        run: go test ./src/usecases/... ./src/domain/... -count=1
+      - name: Repository tests against MongoDB
+        working-directory: backend
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+        run: go test ./src/interface/repositories/mongo/... -count=1 -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Get dependencies
+        working-directory: frontend
+        run: flutter pub get
+      - name: Analyze
+        working-directory: frontend
+        run: flutter analyze
+      - name: Tests
+        working-directory: frontend
+        run: flutter test

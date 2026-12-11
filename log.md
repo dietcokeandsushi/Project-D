@@ -338,4 +338,19 @@
 ตรวจ:
 - ทดสอบ race จริงกับ Atlas ด้วยโปรแกรมชั่วคราว (ลบออกแล้ว): สร้างคำขอ → อู่ 2 แห่ง accept พร้อมกันได้ 200/422 เพียงผู้ชนะเดียว; loser retry ได้ 422 "งานนี้มีอู่รับไปแล้ว"; winner `shop-jobs` totalCount=1 เจองาน, loser totalCount=0; customer เรียก `shop-jobs` ได้ 403; ลบข้อมูลทดสอบออกจาก Atlas แล้ว
 - `gofmt`, `go vet ./...`, `go build ./...` ผ่าน; `flutter analyze` เหลือแต่ info เดิม; `flutter build web --release` ผ่าน
+- `gofmt`, `go vet ./...`, `go build ./...` ผ่าน; `flutter analyze` เหลือแต่ info เดิม; `flutter build web --release` ผ่าน
 - อัปเดต `API_CONTRACT.md` (endpoint `shop-jobs` + กฎ accept แบบ atomic) และ `README.md`
+
+## 2026-12-11 — เทสต์อัตโนมัติถาวร + CI บน GitHub (ข้อ 2)
+
+ทำ:
+- backend unit test (`service_request_usecase_test.go`): accept ชนะครั้งเดียวแล้วได้ 422 "งานนี้มีอู่รับไปแล้ว" (ฟิลด์ `status`), ลูกค้าได้ 403, ไม่พบคำขอได้ 404, `ShopJobs` เห็นเฉพาะงานอู่ตัวเอง + กรองสถานะได้, admin ไม่มี shop ได้ลิสต์ว่าง
+- backend integration test (`service_request_repository_test.go`): กับ MongoDB จริง อู่ 2 แห่ง accept พร้อมกันได้ผู้ชนะเดียว 1/1, loser retry ยังแพ้, เอกสารมี accepted event เดียว, winner `List(ShopID)` ได้ 1 และ loser ได้ 0; ใช้ฐาน `vehicleassist_test` และลบข้อมูลทดสอบทิ้ง (ข้ามเทสต์เมื่อไม่มี `TEST_MONGODB_URI`)
+- frontend test (`service_request_repository_test.dart`): `fetchShopJobs` เรียก `GET /service-requests/shop-jobs?pageSize=20` ถูก endpoint และ parse items ถูก, `accept` ส่ง `POST {}` ถูก endpoint, แพ้ race (422) ออกมาเป็น `ApiException` ฟิลด์ `status` (mock `http` + ช่องเก็บ token ในหน่วยความจำ)
+- `.github/workflows/ci.yml`: ทุก push/PR รัน backend (gofmt check, vet, unit test, repository test กับ perpendicular MongoDB service `mongo:7`) และ frontend (`flutter pub get`, analyze, test version stable)
+
+ตรวจ:
+- `go test` usecase ผ่าน 5/5; repository test กับ Atlas ผ่าน (1.5s)
+- `flutter test` ผ่าน 3/3
+- รอผล CI run แรกบน GitHub หลัง push
+

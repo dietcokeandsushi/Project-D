@@ -131,6 +131,12 @@ flutter build web --release --dart-define=API_BASE_URL=http://127.0.0.1:8080/api
 
 seed ยังสร้างอู่ 13 แห่ง, อาการ 18 อย่าง, บริการ 19 อย่าง และสาเหตุ 19 อย่าง
 
+## เทสต์และ CI
+
+- Backend: รัน `go test ./...` ในโฟลเดอร์ `backend` (เทสต์ฝั่ง repository ใช้ MongoDB จริงผ่าน `TEST_MONGODB_URI` ถ้าไม่มีจะข้าม)
+- Frontend: รัน `flutter test` ในโฟลเดอร์ `frontend`
+- `README`/CI: `.github/workflows/ci.yml` รันเทสต์ทั้งสองฝั่งทุก push / pull request (มี MongoDB 7 เป็น service ให้เทสต์ backend)
+
 ## ภาพรวม API
 
 ทุก endpoint อยู่ใต้ `/api/v1` และตอบกลับเป็น JSON แบบ camelCase
