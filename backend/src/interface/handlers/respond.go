@@ -100,6 +100,8 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, r, http.StatusConflict, "Conflict", "รหัสนี้ถูกใช้งานแล้ว", map[string][]string{"code": {"รหัสนี้ถูกใช้งานแล้ว"}})
 	case errors.Is(err, domain.ErrInvalidCredentials):
 		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "อีเมลหรือรหัสผ่านไม่ถูกต้อง", nil)
+	case errors.Is(err, domain.ErrShopMissing):
+		writeProblem(w, r, http.StatusNotFound, "Not Found", "ยังไม่มีร้านของบัญชีนี้ กรุณาสร้างร้านก่อน", nil)
 	case errors.Is(err, domain.ErrForbidden):
 		writeProblem(w, r, http.StatusForbidden, "Forbidden", "คุณไม่มีสิทธิ์ทำรายการนี้", nil)
 	default:

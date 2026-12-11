@@ -125,6 +125,22 @@ func (h *ShopHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toShopResponse(shop))
 }
 
+// MyShop returns the shop of the logged-in owner. Returns 404 when the owner has no shop yet.
+func (h *ShopHandler) MyShop(w http.ResponseWriter, r *http.Request) {
+	actor, ok := middleware.ActorFrom(r.Context())
+	if !ok {
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "ต้องเข้าสู่ระบบก่อน", nil)
+		return
+	}
+
+	shop, err := h.shops.MyShop(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toShopResponse(shop))
+}
+
 // Create adds a shop for the logged-in shop owner.
 func (h *ShopHandler) Create(w http.ResponseWriter, r *http.Request) {
 	actor, ok := middleware.ActorFrom(r.Context())
@@ -147,7 +163,7 @@ func (h *ShopHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toShopResponse(shop))
 }
 
-// Update changes one shop.
+// Update changes one shop (admin route).
 func (h *ShopHandler) Update(w http.ResponseWriter, r *http.Request) {
 	actor, ok := middleware.ActorFrom(r.Context())
 	if !ok {
@@ -162,6 +178,28 @@ func (h *ShopHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	shop, err := h.shops.Update(r.Context(), actor, r.PathValue("id"), toShopInput(request))
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toShopResponse(shop))
+}
+
+// UpdateMine changes the shop of the logged-in owner.
+func (h *ShopHandler) UpdateMine(w http.ResponseWriter, r *http.Request) {
+	actor, ok := middleware.ActorFrom(r.Context())
+	if !ok {
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "ต้องเข้าสู่ระบบก่อน", nil)
+		return
+	}
+
+	var request shopRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeProblem(w, r, http.StatusBadRequest, "Bad Request", err.Error(), nil)
+		return
+	}
+
+	shop, err := h.shops.UpdateMine(r.Context(), actor, toShopInput(request))
 	if err != nil {
 		writeDomainError(w, r, err)
 		return

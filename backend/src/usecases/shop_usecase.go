@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -49,6 +50,22 @@ func (u *ShopUsecase) Provinces(ctx context.Context) ([]string, error) {
 // Get returns one shop by ID.
 func (u *ShopUsecase) Get(ctx context.Context, id string) (*domain.Shop, error) {
 	return u.shops.FindByID(ctx, id)
+}
+
+// MyShop returns the first shop of the logged-in owner.
+// It returns ErrShopMissing when the owner has no shop yet.
+func (u *ShopUsecase) MyShop(ctx context.Context, actor domain.Actor) (*domain.Shop, error) {
+	if actor.Role != domain.RoleShopOwner && !actor.IsAdmin() {
+		return nil, domain.ErrForbidden
+	}
+	shop, err := u.shops.FindByOwner(ctx, actor.UserID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.ErrShopMissing
+		}
+		return nil, err
+	}
+	return shop, nil
 }
 
 // Create adds a shop for a shop owner account.
@@ -119,6 +136,49 @@ func (u *ShopUsecase) Update(ctx context.Context, actor domain.Actor, id string,
 	}
 
 	if err := u.shops.Update(ctx, shop); err != nil {
+		return nil, err
+	}
+	return shop, nil
+}
+
+// UpdateMine changes the shop of the logged-in owner.
+func (u *ShopUsecase) UpdateMine(ctx context.Context, actor domain.Actor, in ShopInput) (*domain.Shop, error) {
+	if actor.Role != domain.RoleShopOwner && !actor.IsAdmin() {
+		return nil, domain.ErrForbidden
+	}
+
+	shop, err := u.shops.FindByOwner(ctx, actor.UserID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.ErrShopMissing
+		}
+		return nil, err
+	}
+	return applyShopUpdate(ctx, u.shops, shop, in)
+}
+
+func applyShopUpdate(ctx context.Context, shops domain.ShopRepository, shop *domain.Shop, in ShopInput) (*domain.Shop, error) {
+	validation := validateShop(in)
+	if validation.Any() {
+		return nil, validation
+	}
+
+	shop.Name = strings.TrimSpace(in.Name)
+	shop.Description = strings.TrimSpace(in.Description)
+	shop.Phone = strings.TrimSpace(in.Phone)
+	shop.AddressLine = strings.TrimSpace(in.AddressLine)
+	shop.SubDistrict = strings.TrimSpace(in.SubDistrict)
+	shop.District = strings.TrimSpace(in.District)
+	shop.Province = strings.TrimSpace(in.Province)
+	shop.Services = cleanList(in.Services)
+	shop.IsOpen = in.IsOpen
+	shop.QueueStatus = queueStatusOrDefault(in.QueueStatus)
+	shop.UpdatedAt = time.Now().UTC()
+	if in.HasLocation {
+		shop.Location = domain.GeoPoint{Longitude: in.Longitude, Latitude: in.Latitude}
+	}
+
+	if err := shops.Update(ctx, shop); err != nil {
 		return nil, err
 	}
 	return shop, nil

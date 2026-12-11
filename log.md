@@ -371,3 +371,19 @@
 - `flutter build web --release` ผ่าน และเปิด preview ให้ดู (หน้า Login โหลดขึ้น; การกรอก/คลิกผ่าน synthetic events ใน Flutter web ไม่ซิงก์เข้า controller จึงยืนยันหน้า Home/รถ/โปรไฟล์ด้วยภาพ Login + ผลทดสอบ API ข้างต้นแทน — ให้ผู้ใช้ลองพิมพ์ในเบราว์เซอร์จริง)
 
 ต่อไป: ข้อ 4 หน้าจัดการร้านของอู่, ข้อ 5 polling ก่อน WebSocket
+
+## 2026-12-11 — หน้าจัดการร้านของอู่ (ข้อ 4)
+
+ทำ:
+- backend: เพิ่ม `GET /api/v1/shops/mine` และ `PUT /api/v1/shops/mine` — ร้าน resolve จาก `owner_id` ของผู้ใช้ที่ล็อกอิน (ไม่รับ `shopId`/`ownerId` จาก client); ค้นด้วย `ShopRepository.FindByOwner`; ถ้ายังไม่มีร้านคืน `ErrShopMissing` → `404` "ยังไม่มีร้านของบัญชีนี้ กรุณาสร้างร้านก่อน" (RFC 7807); เฉพาะ `shopOwner`/`admin` (`customer` ได้ 403); `UpdateMine` ใช้ logic แก้ไขร้านเดียวกับ `Update` ผ่าน `applyShopUpdate` (validate ชื่อร้าน/เบอร์โทร/จังหวัดบังคับ, `queueStatus` ต้องเป็น available/busy/full, พิกัดอยู่ในช่วง)
+- frontend: ขยาย `ShopRepository` — `fetchMine()` (`GET /shops/mine`), `updateMine()` (`PUT /shops/mine`), `createMine()` (`POST /shops`) พร้อม `shopBody` ตัวเดียว (trim + กรองบริการว่าง)
+- frontend: หน้า `MyShopPage` — โหลดร้านของตัวเองจาก API แสดงชื่อ/ป้ายยืนยัน/ที่อยู่/เปิด-ปิด/สถานะคิว/รีวิว/รายละเอียด/เบอร์โทร/บริการ (chips) + pull-to-refresh; ถ้า `GET mine` ได้ 404 แสดงโหมดสร้างร้าน; ปุ่ม "แก้ไขข้อมูลร้าน"
+- frontend: หน้า `MyShopFormPage` (ใช้ร่วมสร้าง/แก้ไข) — ชื่อร้าน, รายละเอียด, เบอร์โทร, ที่อยู่/ถนน, ตำบล, อำเภอ/เขต, จังหวัด, บริการ (คั่นด้วยจุลภาค), สวิตช์เปิดร้าน, SegmentedButton สถานะคิว (รับคิวได้/คิวแน่น/คิวเต็ม); validate ฝั่งเครื่อง (ชื่อ/เบอร์/จังหวัด) + map error รายฟิลด์จาก 422 ลงช่องที่ผิด; บันทึกสำเร็จกลับไปรีโหลดหน้าร้าน
+- frontend: Home เพิ่มปุ่ม "ร้านของฉัน" แสดงเฉพาะบทบาท `shopOwner` ข้างปุ่มงานสำหรับอู่
+
+ตรวจ:
+- `gofmt`, `go vet ./...`, `go test ./...` ผ่าน; `flutter analyze --no-fatal-warnings --no-fatal-infos` ผ่าน (เหลือ info lint เดิม 19 รายการ), `flutter test` ผ่าน 3/3, `flutter build web --release` ผ่าน
+- ทดสอบ API จริง (API โลคอล 8081 + MongoDB โลคอล): login `somchai.shop@vehicleassist.local` → `GET /shops/mine` 200 (อู่ช่างสมชาย การาจ), `PUT /shops/mine` แก้เบอร์เป็น `021234999` ได้ 200, `GET` กลับมาตรง, บัญชี `customer` เรียก `GET /shops/mine` ได้ 403
+- เปิด preview ที่ `http://127.0.0.1:8091` ให้ดู: ล็อกอินเจ้าของอู่สำเร็จ เห็นปุ่ม "ร้านของฉัน" ใน Home, เปิดหน้า "ร้านของฉัน" เห็นข้อมูลร้านจาก API พร้อมเบอร์ที่แก้แล้ว, เปิดฟอร์มแก้ไขเห็นทุกช่องกรอกมีข้อมูลเดิมครบ (ชื่อ/รายละเอียด/เบอร์/ที่อยู่/ตำบล/อำเภอ/จังหวัด/บริการ/สวิตช์เปิดร้าน)
+
+ต่อไป: ข้อ 5 polling ก่อน WebSocket

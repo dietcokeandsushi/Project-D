@@ -86,6 +86,23 @@ func (r *shopRepository) FindByID(ctx context.Context, id string) (*domain.Shop,
 	return toShopEntity(document), nil
 }
 
+func (r *shopRepository) FindByOwner(ctx context.Context, ownerID string) (*domain.Shop, error) {
+	objectID, err := primitive.ObjectIDFromHex(ownerID)
+	if err != nil {
+		return nil, domain.ErrNotFound
+	}
+
+	var document shopDocument
+	err = r.collection.FindOne(ctx, bson.M{"owner_id": objectID}).Decode(&document)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+	return toShopEntity(document), nil
+}
+
 func (r *shopRepository) List(ctx context.Context, filter domain.ShopFilter, page int64, pageSize int64) ([]domain.Shop, int64, error) {
 	query := bson.M{}
 

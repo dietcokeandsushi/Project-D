@@ -89,7 +89,7 @@ class ShopDetail {
   }
 }
 
-/// Reads one shop from the API.
+/// Reads and changes the shop of the logged-in owner.
 class ShopRepository {
   ShopRepository(this._apiClient);
 
@@ -98,5 +98,91 @@ class ShopRepository {
   Future<ShopDetail> fetchShop(String id) async {
     final body = await _apiClient.get('/shops/$id');
     return ShopDetail.fromJson(body);
+  }
+
+  /// Returns the first shop of the logged-in owner. Throws ApiException 404 when none exists.
+  Future<ShopDetail> fetchMine() async {
+    final body = await _apiClient.get('/shops/mine');
+    return ShopDetail.fromJson(body);
+  }
+
+  Future<ShopDetail> createMine({
+    required String name,
+    required String description,
+    required String phone,
+    required String addressLine,
+    required String subDistrict,
+    required String district,
+    required String province,
+    required List<String> services,
+    required bool isOpen,
+    required String queueStatus,
+  }) async {
+    final body = await _apiClient.post('/shops', body: shopBody(
+      name: name,
+      description: description,
+      phone: phone,
+      addressLine: addressLine,
+      subDistrict: subDistrict,
+      district: district,
+      province: province,
+      services: services,
+      isOpen: isOpen,
+      queueStatus: queueStatus,
+    ));
+    return ShopDetail.fromJson(body);
+  }
+
+  Future<ShopDetail> updateMine({
+    required String name,
+    required String description,
+    required String phone,
+    required String addressLine,
+    required String subDistrict,
+    required String district,
+    required String province,
+    required List<String> services,
+    required bool isOpen,
+    required String queueStatus,
+  }) async {
+    final body = await _apiClient.put('/shops/mine', body: shopBody(
+      name: name,
+      description: description,
+      phone: phone,
+      addressLine: addressLine,
+      subDistrict: subDistrict,
+      district: district,
+      province: province,
+      services: services,
+      isOpen: isOpen,
+      queueStatus: queueStatus,
+    ));
+    return ShopDetail.fromJson(body);
+  }
+
+  static Map<String, dynamic> shopBody({
+    required String name,
+    required String description,
+    required String phone,
+    required String addressLine,
+    required String subDistrict,
+    required String district,
+    required String province,
+    required List<String> services,
+    required bool isOpen,
+    required String queueStatus,
+  }) {
+    return {
+      'name': name.trim(),
+      'description': description.trim(),
+      'phone': phone.trim(),
+      'addressLine': addressLine.trim(),
+      'subDistrict': subDistrict.trim(),
+      'district': district.trim(),
+      'province': province.trim(),
+      'services': services.map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
+      'isOpen': isOpen,
+      'queueStatus': queueStatus,
+    };
   }
 }

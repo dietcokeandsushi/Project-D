@@ -16,6 +16,7 @@ import '../../auth/presentation/profile_page.dart';
 import '../../vehicle/data/vehicle_repository.dart';
 import '../../vehicle/presentation/my_vehicles_page.dart';
 import '../../shop/data/shop_repository.dart';
+import '../../shop/presentation/my_shop_page.dart';
 import '../../shop/presentation/shop_detail_page.dart';
 import '../data/home_repository.dart';
 
@@ -285,6 +286,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _openMyShop() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MyShopPage(shopRepository: widget.shopRepository),
+      ),
+    );
+  }
+
   void _openMyVehicles() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -381,6 +390,12 @@ class _HomePageState extends State<HomePage> {
                 onPressed: _openShopRequests,
                 icon: const Icon(Icons.build_rounded, size: 18),
                 label: const Text('งานสำหรับอู่ / รับงาน'),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: _openMyShop,
+                icon: const Icon(Icons.storefront_rounded, size: 18),
+                label: const Text('ร้านของฉัน'),
               ),
             ],
             const SizedBox(height: AppSpacing.lg),

@@ -34,6 +34,8 @@ type VehicleRepository interface {
 type ShopRepository interface {
 	Create(ctx context.Context, shop *Shop) error
 	FindByID(ctx context.Context, id string) (*Shop, error)
+	// FindByOwner returns the first shop of an owner, or ErrNotFound.
+	FindByOwner(ctx context.Context, ownerID string) (*Shop, error)
 	List(ctx context.Context, filter ShopFilter, page int64, pageSize int64) ([]Shop, int64, error)
 	Update(ctx context.Context, shop *Shop) error
 	// DistinctProvinces lists the provinces that have at least one shop.
