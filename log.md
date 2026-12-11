@@ -1,0 +1,319 @@
+# Implementation Log
+
+## 2026-12-11 — Backend เฟส 1
+
+ทำ:
+- โครง Go backend 4 ชั้น (`backend/src/domain`, `usecases`, `interface`, `infrastructure`)
+- config อ่าน `.env` + `.env.local` และตรวจค่าตอน start (fail fast)
+- auth: register/login/me, bcrypt, JWT HS256, สิทธิ์ customer/shopOwner/admin
+- vehicles CRUD + ownership check
+- shops: ค้นหา/ดู/สร้าง/แก้ + filter ชื่อ, จังหวัด, เปิด-ปิด, คิว
+- RFC 7807 error + correlationId, pagination มาตรฐาน, CORS, structured log
+- seed data 3 บัญชี + 2 อู่ (รันซ้ำได้)
+
+ตรวจ:
+- `go vet ./...` ผ่าน, `go build ./...` ผ่าน, `gofmt` เรียบร้อย
+- ยิง API จริงกับ MongoDB ทดสอบชั่วคราว: 21/21 กรณีผ่าน (auth, สิทธิ์, validation, CRUD, ค้นหา, health)
+
+หมายเหตุ:
+- เครื่องผู้ใช้ยังไม่มี MongoDB Atlas: ใส่ `MONGODB_URI` ใน `backend/.env.local` ก่อนรัน
+- Go ติดตั้งที่ `C:\Users\liz\sdk\go` (ต้อง export PATH ก่อนใช้)
+
+## 2026-12-11 — Backend เฟส 2
+
+ทำ:
+- collection ใหม่: `symptoms` (อาการ), `causes` (สาเหตุที่เป็นไปได้ + บริการที่แก้), `services` (ราคากลาง)
+- `GET /symptoms`, `GET /symptoms/{id}` (กรอง vehicleType, category, q); อาการที่ปิดใช้งานซ่อนจากผู้ใช้ทั่วไป แต่ admin เห็นด้วย token
+- `POST /troubleshoot` — เลือกอาการ 1–5 อย่าง + ประเภทรถ → สาเหตุ + ช่วงราคา + อู่แนะนำ (กรองจังหวัดได้)
+- `GET /services`, `GET /services/{id}`, `POST /price-estimate` (รวมราคาต่ำสุด–สูงสุด)
+- admin: `POST/PUT /admin/symptoms`, `/admin/services`, `/admin/causes`
+- seed: 9 บริการ, 6 อาการ, 7 สาเหตุ (รันซ้ำได้)
+
+ตรวจ:
+- `gofmt`, `go vet ./...`, `go build ./...` ผ่าน
+- ยิง API จริงกับ Atlas: 24/24 กรณีผ่าน (มีกรณีจังหวัดที่ต้องใช้ \\u escape เพราะสคริปต์ทดสอบส่งภาษาไทยเพี้ยน ไม่ใช่บักของ API)
+- ลบข้อมูลทดสอบ (`ENG_TEST`, `SVC_TEST`) ออกจากฐานแล้ว
+
+## 2026-12-11 — แก้ bug UpdateCause + เริ่ม Flutter
+
+ทำ:
+- เพิ่ม `FindByID` ใน `domain.CauseRepository` และ MongoDB repository
+- `UpdateCause` ค้นสาเหตุด้วย id ตรง ๆ (เดิมค้นผ่านอาการ ทำให้เปลี่ยนอาการแล้วได้ 404)
+- ติดตั้ง Flutter 3.50.3 ที่ `C:\Users\liz\sdk\flutter`, สร้างโปรเจกต์ `frontend/` (web, android, ios)
+- หน้า Login: ตรวจอีเมล/รหัสผ่าน, แสดง error จาก RFC 7807, ปุ่ม disabled ตอนกำลังส่ง
+- หน้า Home: ทักทายตามชื่อผู้ใช้, ค้นหาอู่, รายการอาการ (จาก `/symptoms`), รายการอู่ (จาก `/shops`), loading/empty/error/data
+- Token เก็บใน `flutter_secure_storage` และตรวจ `expiresAt` ก่อนใช้
+- CORS เพิ่ม `http://localhost:8091` และ `http://127.0.0.1:8091` สำหรับ web preview
+
+ตรวจ:
+- `flutter analyze` มีแต่ info (material import deprecated, style) ไม่มี error
+- `flutter build web --release` ผ่าน
+- เปิด preview ที่ `http://127.0.0.1:8091`: หน้า Login แสดงถูก, ล็อกอินด้วย customer@vehicleassist.local สำเร็จ, หน้า Home แสดงอาการ 6 รายการและอู่ 2 แห่งจาก API จริง
+- ทดสอบ `PUT /admin/causes/{id}` ที่เปลี่ยนอาการ: ได้ 200 (เดิม 404) — ลบข้อมูลทดสอบแล้ว (เหลือ 7 สาเหตุ)
+
+หมายเหตุ: preview รันด้วย static server ชั่วคราว (`/tmp/serve.js` port 8091) + API port 8080
+
+## 2026-12-11 — Flutter หน้าวิเคราะห์อาการ
+
+ทำ:
+- `frontend/lib/features/diagnose/data/diagnose_repository.dart`: model อาการ/สาเหตุ/บริการ + `DiagnoseRepository` เรียก `GET /symptoms?vehicleType=` และ `POST /troubleshoot` จริง
+- `frontend/lib/features/diagnose/presentation/diagnose_page.dart`: เลือกประเภทรถ (รถยนต์/จักรยานยนต์), เลือกอาการ 1–5 อย่าง (เกิน 5 แจ้งเตือน), ปุ่มวิเคราะห์ disabled จนกว่าจะเลือก,
+  ผลลัพธ์แสดงอาการที่เลือก, สาเหตุ + ระดับความรุนแรง (สีตามระดับ) + ช่วงราคาต่อสาเหตุ, อู่แนะนำ (ที่อยู่/คิว/รีวิว/เบอร์โทร), disclaimer จาก API
+- หน้า Home: แตะการ์ดอาการ → เปิดหน้าวิเคราะห์พร้อมเลือกอาการนั้น, เพิ่มปุ่ม "เปิดหน้าวิเคราะห์อาการ"
+- `main.dart` สร้าง `DiagnoseRepository` และส่งต่อให้ `HomePage`
+
+ตรวจ:
+- `flutter analyze` มีแต่ info 7 รายการ (material import deprecated, prefer_initializing_formals) ไม่มี error
+- `flutter build web --release` ผ่าน
+- ทดสอบใน preview 8091: เปิดหน้าจาก Home → `GET /symptoms?vehicleType=car&pageSize=50` 200, เลือก 2 อาการ → `POST /troubleshoot` 200,
+  แสดง 3 สาเหตุพร้อมระดับความรุนแรงและช่วงราคา, อู่ 2 แห่งพร้อมเบอร์โทร, disclaimer ท้ายหน้า
+
+## 2026-12-11 — Flutter หน้าราคากลาง
+
+ทำ:
+- `frontend/lib/shared/formatters.dart`: ย้าย `formatBaht` มาไว้ที่ใช้ร่วมกัน
+- `frontend/lib/features/estimate/data/estimate_repository.dart`: model บริการ/ผลประมาณ + เรียก `GET /services?vehicleType=` และ `POST /price-estimate` จริง
+- `frontend/lib/features/estimate/presentation/price_estimate_page.dart`: เลือกประเภทรถ, ติ๊กบริการได้หลายรายการ (สูงสุด 15), ปุ่มคำนวณ disabled จนกว่าจะเลือก,
+  แสดงราคารวมต่ำสุด–สูงสุด, รายการราคาต่อบรรทัด, disclaimer จาก API; หลังคำนวณเลื่อนขึ้นบนให้เห็นผล
+- หน้า Home: เพิ่มปุ่ม "ดูราคากลางงานซ่อม", `main.dart` ส่ง `EstimateRepository`
+
+ตรวจ:
+- `flutter analyze` มีแต่ info 8 รายการ ไม่มี error; `flutter build web --release` ผ่าน
+- ทดสอบใน preview 8091: `GET /services?vehicleType=car&pageSize=50` 200, ติ๊ก 2 รายการ → `POST /price-estimate` 200,
+  แสดงราคารวม 2,600–7,000 บาท, รายการย่อย 2 บรรทัด, disclaimer และราคารวมในแถบล่าง
+
+## 2026-12-11 — Flutter หน้ารายละเอียดอู่
+
+ทำ:
+- `frontend/lib/features/shop/data/shop_repository.dart`: `ShopDetail` + เรียก `GET /shops/{id}` จริง
+- `frontend/lib/features/shop/presentation/shop_detail_page.dart`: ชื่อร้าน, ป้ายยืนยันตัวตน, พื้นที่, เปิด/ปิด, สถานะคิว, คะแนนรีวิว, คำอธิบาย,
+  บริการที่รับ (chips), ที่อยู่ + เบอร์โทร, ปุ่ม "โทรหาร้าน" (tel:), loading/error/empty, pull-to-refresh
+- หน้า Home: แตะการ์ดอู่หรือปุ่มโทร → เปิดหน้ารายละเอียด (เดิมขึ้น snackbar "จะเปิดใช้ในขั้นถัดไป")
+- เพิ่ม dependency `url_launcher` สำหรับปุ่มโทร; ถ้าเครื่องโทรไม่ได้จะคัดลอกเบอร์และแจ้งเตือน
+- `main.dart` ส่ง `ShopRepository` ให้ `HomePage`
+
+ตรวจ:
+- `flutter analyze` มีแต่ info 9 รายการ ไม่มี error/warning; `flutter build web --release` ผ่าน
+- ทดสอบใน preview 8091: แตะการ์ด "ร้านปั๊มยางล้อทอง" → `GET /shops/6b1b96caf74c8e839e24d9d2` 200,
+  หน้าแสดงข้อมูลร้าน 4 บริการ ที่อยู่ เบอร์โทร และปุ่มโทร
+- ยังไม่ได้กดทดสอบปุ่มโทรจริง (จะเปิดแอปโทรของเครื่อง)
+
+## 2026-12-11 — Flutter หน้าสมัครสมาชิก
+
+ทำ:
+- `AuthRepository.register(...)`: เรียก `POST /auth/register` แล้วต่อด้วย `POST /auth/login` ให้ทันที
+- `frontend/lib/features/auth/presentation/register_page.dart`: เลือก role ได้ 2 แบบ (`customer`, `shopOwner`), กรอกชื่อ-นามสกุล, อีเมล, เบอร์ (ไม่บังคับ),
+  รหัสผ่าน + ยืนยันรหัสผ่าน, ตรวจค่าก่อนส่ง, แสดง error รายฟิลด์จาก RFC 7807 (`422`) และ error อื่น (เช่น อีเมลซ้ำ)
+- หน้า Login: เพิ่มลิงก์ "ยังไม่มีบัญชี? สมัครสมาชิก"; สมัครสำเร็จแล้วได้ session กลับมาและเข้าสู่ Home ทันที
+
+ตรวจ:
+- `flutter analyze` มีแต่ info 10 รายการ ไม่มี error/warning; `flutter build web --release` ผ่าน
+- ทดสอบใน preview 8091: สมัครบัญชี `reg.test.2026@vehicleassist.local` (role shopOwner) → `POST /auth/register` 201,
+  `POST /auth/login` 200, Home แสดง "สวัสดี, ทดสอบ สมัครใหม่" และ role "เจ้าของอู่ซ่อม"
+- ลบบัญชีทดสอบออกจากฐานแล้ว (เหลือผู้ใช้เดิม 3 บัญชี seed)
+
+## 2026-12-11 — ตรวจ error หน้าสมัครสมาชิก
+
+ทำ (แก้ที่พบ):
+- error ค้างอยู่หลังผู้ใช้แก้ช่องแล้ว → เพิ่ม `onChanged` ล้าง error ของช่องนั้น (และล้าง error รวม); แก้รหัสผ่านล้าง error ช่องยืนยันด้วย
+- อีเมลซ้ำ (409) เดิมขึ้นทั้งแถบแดงบนสุดและใต้ช่องอีเมล → ถ้า error มีฟิลด์ที่รู้จัก (`fullName`, `email`, `phone`, `password`) ให้แสดงใต้ช่องเท่านั้น ไม่ขึ้นแถบ
+- ข้อความ error ถูกตัดบรรทัดเดียว → เพิ่ม `errorMaxLines: 2` ทุกช่อง
+
+ตรวจใน preview 8091:
+- อีเมลซ้ำ + รหัสผ่านถูกต้อง → `POST /auth/register` 409, ช่องอีเมลเป็นสีแดงและมีข้อความใต้ช่อง ไม่มีแถบบน, ช่องอื่นไม่ขึ้น error
+- รหัสผ่านสั้น (`123`) → error "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร" ใต้ช่องรหัสผ่านเท่านั้น, ช่องยืนยันไม่ขึ้น error
+- รหัสยืนยันไม่ตรง → error ใต้ช่องยืนยันเท่านั้น; พิมพ์แก้แล้ว error หายทันที
+- `flutter analyze` มีแต่ info 10 รายการ, `flutter build web --release` ผ่าน
+
+หมายเหตุ: ใน preview ที่แท็บถูกพัก (paused) ตัวอักษรไทยบางข้อความขึ้นเป็นกล่อง/จุด แม้ข้อความอื่นในหน้าเดียวกันจะปกติ — น่าจะเป็นตอนโหลดฟอนต์ fallback ไม่ใช่การผูก error ผิดช่อง ควรเปิดในเบราว์เซอร์จริงอีกครั้ง
+
+## 2026-12-11 — ฝังฟอนต์ไทยในแอป
+
+ทำ:
+- เพิ่ม `frontend/assets/fonts/NotoSansThai-{Regular,SemiBold,Bold}.ttf` (จาก Google Fonts) และประกาศใน `pubspec.yaml` เป็น family `Noto Sans Thai` (400/600/700)
+- ธีมใช้ family นี้อยู่แล้ว จึงไม่ต้องแก้โค้ดหน้าไหน; แอปไม่ต้องโหลดฟอนต์ไทยจากภายนอกอีก
+
+ตรวจ:
+- `flutter build web --release` ผ่าน; ไฟล์ฟอนต์อยู่ใน `build/web/assets/assets/fonts`
+- ตรวจ glyph coverage ด้วยโปรแกรมชั่วคราว (golang.org/x/image/font/sfnt): ข้อความไทยทุกตัวอย่างที่เคยขึ้นกล่อง มี glyph ครบทั้ง 3 น้ำหนัก
+- ใน preview 1x ที่แท็บถูกพัก ยังเห็นกล่อง/จุดในบางข้อความเหมือนเดิม แต่เมื่อซูมหน้าเป็น 1.5x ข้อความเดียวกันแสดงถูกทั้งหมด
+  → สรุปว่าเป็นอาการของการจับภาพตอนแท็บถูกพัก (ไม่ repaint) ไม่ใช่ฟอนต์ขาดหรือโค้ดผิด; ต้องยืนยันในเบราว์เซอร์จริงอีกครั้ง
+
+## 2026-12-11 — หาสาเหตุตัวอักษรไทยเป็นกล่อง (แก้จริง)
+
+สาเหตุมี 2 อย่าง:
+1. ข้อความไทยที่เขียนในโค้ด (เช่น subtitle หน้า Login) ขึ้นกล่อง/จุด เพราะไฟล์ฟอนต์ Noto Sans Thai ที่ดึงจาก Google Fonts วาดไม่ครบที่ขนาด 1x
+   → เปลี่ยนไปใช้ฟอนต์ **Sarabun** (ฝังในแอป 400/600/700) และโหลดฟอนต์ให้เสร็จก่อน `runApp`
+2. ข้อความไทยที่มาจาก API (เช่น "อีเมลนี้ถูกใช้งานแล้ว") ขึ้นเป็นตัวเพี้ยน เพราะ response ฝั่ง error ส่ง `Content-Type: application/problem+json` **ไม่มี `charset`**
+   ทำให้แพ็กเกจ `http` ของ Dart ถอดรหัสเป็น latin1 → ข้อความเสีย
+   → backend: ส่ง `application/problem+json; charset=utf-8` (ทั้ง `respond.go` และ middleware)
+   → frontend: `ApiClient` อ่าน `response.bodyBytes` แล้ว `utf8.decode` เองเสมอ
+
+ตรวจใน preview 8091 ที่ขนาด 100%:
+- หน้า Login/Home/สมัครสมาชิก ข้อความไทยแสดงถูกทุกบรรทัด
+- สมัครด้วยอีเมลซ้ำ → `409` และขึ้น "อีเมลนี้ถูกใช้งานแล้ว" ใต้ช่องอีเมลเป็นภาษาไทยถูกต้อง
+- `flutter analyze` มีแต่ info 10 รายการ, `flutter build web --release` ผ่าน, `go build ./...` ผ่าน
+
+## 2026-12-11 — ไล่ตรวจทุกหน้าทีละหน้า (ขนาด 100%)
+
+เปิดที่ preview 8091 (viewport 430x932) โดยล็อกอินเป็น customer แล้วไล่ทุกหน้า:
+
+| หน้า | ข้อมูลจาก API | ข้อความไทย |
+| --- | --- | --- |
+| Home | `GET /symptoms?pageSize=8`, `GET /shops?pageSize=10` → 200 | ถูกทั้งหมด |
+| วิเคราะห์อาการ (เลือก 2 อาการ) | `GET /symptoms?vehicleType=car&pageSize=50`, `POST /troubleshoot` → 200 | ถูกทั้งหมด รวม chip ความรุนแรงและราคา |
+| ราคากลาง (เลือก 3 บริการ) | `GET /services?vehicleType=car&pageSize=50`, `POST /price-estimate` → 200 | ถูกทั้งหมด รวมกล่องสรุป 2,900–7,800 บาท |
+| รายละเอียดอู่ | `GET /shops/{id}` → 200 | ถูกทั้งหมด รวมที่อยู่ เบอร์โทร และปุ่มโทร |
+
+สรุป: ไม่พบข้อความไทยเป็นกล่องหรือจุดในทุกหน้า (ก่อนหน้านี้หน้า Login และสมัครสมาชิกก็ตรวจแล้ว)
+
+บันทึกกฎ charset ลง `API_CONTRACT.md` ข้อ 6 แล้ว: ทุก response ต้องมี `charset=utf-8` และฝั่งแอปต้องอ่าน `response.bodyBytes` แล้ว `utf8.decode` เอง (ปรับตัวอย่างโค้ด Dart ในข้อ 7 ให้ตรงด้วย)
+
+## 2026-12-11 — ปุ่มสลับรถยนต์/จักรยานยนต์ให้ตรงธีม
+
+`SegmentedButton` ใช้สี `secondaryContainer` ของ Material 3 ซึ่งค่ามาตรฐานเป็นสีเขียว จึงเห็นปุ่มที่เลือกเป็นสีเขียว
+
+แก้ที่ `app_theme.dart` เพิ่ม `secondary`, `onSecondary`, `secondaryContainer` (= `accentSoft` 0xFFDCEAFF), `onSecondaryContainer` ใน `ColorScheme`
+ผล: ปุ่มที่เลือกเป็นพื้นฟ้าอ่อน ตัวอักษรและเครื่องหมายถูกสีน้ำเงิน ตรงกับสีหลักของแอป ทั้งหน้าวิเคราะห์อาการและหน้าราคากลาง (build ผ่าน, analyze มีแต่ info 10 รายการ)
+
+## 2026-12-11 — ข้อมูลตัวอย่างชุดใหญ่ (seed)
+
+เพิ่มข้อมูลใน `backend/cmd/seed/` แล้วรันกับ Atlas สำเร็จ:
+
+| ข้อมูล | ก่อน | หลัง |
+| --- | --- | --- |
+| อู่ | 2 | **13** (กระจาย 13 จังหวัด) |
+| อาการ | 6 | **18** |
+| บริการ | 9 | **19** |
+| สาเหตุ | 7 | **19** |
+
+- จังหวัดที่มีอู่: กรุงเทพมหานคร, เชียงใหม่, เชียงราย, พิษณุโลก, นครราชสีมา, ขอนแก่น, ชลบุรี, ระยอง, นครปฐม, สุราษฎร์ธานี, ภูเก็ต, สงขลา, อุบลราชธานี
+- หมวดบริการ/อาการที่ครอบคลุม: เครื่องยนต์, ระบบไฟ, เบรก, ยางและล้อ, ระบบระบายความร้อน, ช่วงล่าง, ระบบแอร์, ระบบส่งกำลัง, แบตเตอรี่, ตัวถังและสี, ตรวจสภาพรถ, บริการฉุกเฉิน
+- ชื่อบริการในอู่ตั้งให้ตรงกับชื่อใน `services` เพราะการแนะนำอู่ของ `/troubleshoot` ใช้การเทียบชื่อบริการ
+- เพิ่มคะแนนรีวิว (rating) ให้อู่ทุกแห่งเพื่อให้การ์ดดูสมจริง
+- เพิ่ม label หมวดใหม่ใน 3 repository ฝั่งแอป (`home`, `diagnose`, `estimate`) เพื่อไม่ให้ขึ้น "อื่น ๆ"
+
+ตรวจกับ Atlas ผ่าน API จริง: `/shops` totalCount 13, `/symptoms` 18, `/services` 19
+ตรวจใน preview: หน้า Home แสดงอู่หลายจังหวัดพร้อมรีวิว, วิเคราะห์อาการ "แอร์ไม่เย็น" ได้สาเหตุและอู่ที่รับงานตรง, หน้าราคากลางแสดงบริการใหม่พร้อมหมวดถูกต้อง
+
+## 2026-12-11 — ตัวกรองอู่ + โหลดเพิ่มในหน้า Home
+
+ทำ:
+- backend: เพิ่ม `GET /api/v1/shops/provinces` (คืนจังหวัดที่มีอู่ เรียงตามตัวอักษร) ผ่าน `ShopRepository.DistinctProvinces` → usecase → handler → router
+- frontend `HomeRepository`: `fetchShops()` รับ `province`, `isOpen`, `queueStatus`, `page`, `pageSize` และคืน `ShopPage` (items + totalCount); เพิ่ม `fetchProvinces()`
+- frontend Home: แถวตัวกรอง 3 ตัว (จังหวัด / สถานะคิว / เปิด-ปิด) แบบเมนู เลือกแล้วส่งค่าไป API จริง, แสดง "แสดง X จาก Y แห่ง" และปุ่ม "โหลดเพิ่ม" (ทีละ 10)
+- บันทึก endpoint ใหม่ใน `API_CONTRACT.md`
+
+ตรวจใน preview 8091 ขนาด 100%:
+- เลือกจังหวัดขอนแก่น → `GET /shops?page=1&pageSize=10&province=ขอนแก่น` 200, เหลือ 1 แห่ง, ข้อความ "แสดง 1 จาก 1 แห่ง"
+- เลือกคิวแน่น → `queueStatus=busy` 200, ปุ่มกรองเป็นสีน้ำเงิน
+- เลือกเปิดอยู่เท่านั้น → `isOpen=true` 200
+- กดโหลดเพิ่ม → `GET /shops?page=2&pageSize=10` 200, รายการเพิ่มเป็น 13 จาก 13 และปุ่มหายไป
+- `go build ./...` ผ่าน, `gofmt` ไม่เหลือไฟล์ด้อยรูปแบบ, `flutter analyze` มีแต่ info 10 รายการ, `flutter build web --release` ผ่าน
+
+หมายเหตุ: FilterChip ของ Material กดด้วย synthetic pointer event ใน preview ไม่ทำงาน จึงเปลี่ยนปุ่ม "เปิดอยู่เท่านั้น" เป็นเมนูแบบเดียวกับอีกสองตัวกรอง (ทำงานได้และหน้าตาสม่ำเสมอกัน)
+
+## 2026-12-11 — แยกการโหลดของหน้า Home + กันผลลัพธ์ทับกัน + ปุ่มล้างตัวกรอง
+
+ทำ:
+- แยก `_load()` (โปรไฟล์ + อาการ + จังหวัด + หน้าแรกของอู่) ออกจาก `_loadShops()` (โหลดเฉพาะอู่ตามตัวกรอง)
+- เปลี่ยนตัวกรองหรือค้นหา เรียก `_loadShops()` เท่านั้น; pull-to-refresh และปุ่มลองใหม่ยังเรียก `_load()`
+- กันผลลัพธ์ทับกัน: `_shopRequestId` เพิ่มทุกครั้งที่เริ่มคำขออู่ ผลที่กลับมาซ้ำกับ id เก่าจะถูกทิ้ง ทั้ง in `_loadShops()` และ `_loadMore()`
+- `_loadShops()` รีเซ็ต `_isLoadingMore` ด้วย เพื่อไม่ให้ปุ่มโหลดเพิ่มค้าง disabled
+- เพิ่มปุ่ม "ล้างตัวกรองทั้งหมด" ใต้แถวตัวกรอง แสดงเฉพาะเมื่อมีตัวกรอง, ล้างคำค้น/จังหวัด/คิว/เปิด-ปิด แล้วโหลดอู่ใหม่
+
+แก้บักที่เจอระหว่างทดสอบ:
+- เดิมวางปุ่มล้างตัวกรองไว้ใน Row เดียวกับหัวข้อ "อู่ซ่อมใกล้คุณ" ทำให้ไปทับปุ่ม "ดูราคากลางงานซ่อม" (กดแล้วเปิดหน้าราคากลางแทน) → ย้ายมาอยู่ใต้แถวตัวกรอง
+
+ตรวจใน preview:
+- เลือกคิวแน่น → มีแค่ `GET /shops?...queueStatus=busy` ไม่มีการเรียก `/symptoms` หรือ `/auth/me` ซ้ำ
+- กด "ล้างตัวกรองทั้งหมด" → `GET /shops?page=1&pageSize=10` แบบไม่มีตัวกรอง, ปุ่มหายไป, รายการกลับมาครบ
+- `flutter analyze` มีแต่ info 10 รายการ, `flutter build web --release` ผ่าน
+
+## 2026-12-11 — Backend เฟส 3 (เรียกรถสไลด์ / ช่างนอกสถานที่) — REST
+
+ทำ:
+- collection ใหม่ `service_requests`: customer, vehicle (ไม่บังคับ), vehicleType, contactPhone, province, addressLine, location (GeoJSON + hasLocation), issueDescription, symptomIds, serviceCodes, status, shopId, cancelReason, history[], createdAt, updatedAt
+- index: `customer_id+created_at`, `shop_id+created_at`, `status+created_at` (สร้างใน `EnsureIndexes`)
+- สถานะ: `pending` → `accepted` → `onTheWay` → `arrived` → `completed` และ `cancelled`; ทุกการเปลี่ยนสถานะเพิ่ม history (status, note, actorId, at)
+- endpoint: `POST /service-requests`, `GET /mine`, `GET /available`, `GET /{id}`, `POST /{id}/accept`, `PUT /{id}/status`, `POST /{id}/cancel`
+- สิทธิ์: ลูกค้าเห็น/ยกเลิกเฉพาะของตัวเอง, อู่เห็นเฉพาะงานที่ตัวเองรับ (หรือที่ยังว่างสำหรับ `/available`), admin ทำได้ทุกอย่าง
+- อู่ปล่อยงานได้ด้วยการตั้งสถานะกลับเป็น `pending` (ล้าง shopId เพื่อให้อู่ใหม่รับได้)
+- เพิ่ม `decodeJSONOptional` สำหรับ endpoint ที่ body ว่างได้ (accept, cancel)
+
+ทดสอบกับ Atlas จริง (สคริปต์ชั่วคราว ลบแล้ว): **31/32 ผ่าน**
+- ผ่าน: 401 ตอนไม่มี token, 422 validation (`errors.issueDescription`), 201 สร้างคำขอ (ข้อความไทยกลับมาถูก), mine 1 รายการ, shop mine 0, 403 ตอนลูกค้าเรียก available/accept/status, accept สำเร็จ + ตั้ง shopId, accept ซ้ำ 422, accept id ไม่มีจริง 404, onTheWay → arrived → completed 200, เปลี่ยนสถานะหลังจบ 422, ยกเลิกงานที่จบแล้ว 422, ปล่อยงานกลับ pending + ล้าง shopId, ยกเลิกโดยลูกค้า 200, ยกเลิกซ้ำ 422, กรอง mine?status=cancelled, กรอง status มั่ว 422, vehicleId ที่ไม่มีจริง 422
+- กรณีที่ไม่ผ่านเป็นการเขียนเงื่อนไขตรวจผิดเอง (นับ `"status":` รวมของ top-level เป็น 6 แทน 5) — ตรวจ response จริงแล้ว history มี 5 รายการตามที่ควร
+- ลบคำขอทดสอบออกจาก Atlas แล้ว (remaining=0)
+
+เอกสาร: เพิ่มข้อ 4.7 ใน `API_CONTRACT.md`, อัปเดตสถานะเฟส 3 + traceability REQ-R1..R7 ใน `PROJECT_BLUEPRINT.md`
+
+## 2026-12-11 — ให้ /service-requests/mine และ /available ใช้ PagedResult เต็มรูปแบบ
+
+ทำ:
+- `ServiceRequestUsecase.Mine()` และ `Available()` รับ `page`, `pageSize` แล้วส่งต่อให้ repository (เดิม fixed 1, 50)
+- handler ใช้ `pagination()` ตัวกลางเหมือน endpoint อื่น: `page` ต่ำกว่า 1 → 1, `pageSize` เกินค่าสูงสุดถูกตัด, ค่าเริ่มต้น 20
+- response คืน `page` และ `pageSize` จริงที่ใช้ ไม่ใช่ `len(items)`
+
+ทดสอบกับ Atlas จริง (สคริปต์ชั่วคราว ลบแล้ว): **20/20 ผ่าน**
+- `/mine` ไม่ส่ง page → page 1, pageSize 20, totalCount 3
+- `page=1&pageSize=2` → 2 รายการ, `page=2` → 1 รายการ, `page=3` → 0 รายการ (totalCount ยัง 3)
+- `page=0&pageSize=0` → ปรับเป็น 1, pageSize 20
+- `pageSize=999` → ถูกตัดเหลือ 100
+- `/mine?status=pending&pageSize=2` → 2 รายการ, totalCount 3
+- `/available` เป็น shopOwner: `pageSize=2` → 2 รายการ หน้าแรก, หน้า 2 → 1 รายการ, totalCount 3
+- `/available?province=เชียงใหม่` → totalCount 0; ไม่มี token → 401
+- ลบคำขอทดสอบออกจาก Atlas แล้ว (remaining=0)
+
+เอกสาร: เพิ่มตาราง query `page`/`pageSize`/`status`/`province` ของสอง endpoint ใน `API_CONTRACT.md`
+
+## 2026-12-11 — Flutter: เรียกรถสไลด์ + คำขอของฉัน + timeline
+
+ทำ:
+- `frontend/lib/features/request/data/service_request_repository.dart`: model คำขอ + history, `create`, `fetchMine`, `fetchOne`, `cancel`, แปลงสถานะเป็นภาษาไทย
+- `request_form_page.dart`: ฟอร์มเลือกประเภทรถ (รถยนต์/จักรยานยนต์), อาการ, สถานที่, จังหวัด, เบอร์ติดต่อ (ไม่บังคับ); error จาก API แสดงใต้ช่องจริง; ส่งสำเร็จแล้วเปิดหน้าสถานะต่อทันที
+- `my_requests_page.dart`: รายการคำขอของฉัน (`GET /service-requests/mine?pageSize=20`), pull-to-refresh, ปุ่มสร้างคำขอ, empty state
+- `request_detail_page.dart`: การ์ดสถานะปัจจุบัน (สีตามสถานะ), timeline จาก `history`, ข้อมูลคำขอ, ปุ่มยกเลิกพร้อมกล่องยืนยัน, ปุ่มรีเฟรช/ pull-to-refresh
+- Home: ปุ่ม "เรียกรถสไลด์ / ช่างนอกสถานที่" และ "คำขอของฉัน"; `main.dart` สร้าง `ServiceRequestRepository` ส่งต่อ
+- `shared/formatters.dart`: เพิ่ม `formatDateTime` (วว/ดด/ปปปป ชม:นาที)
+
+ตรวจใน preview 8091 (100%):
+- ฟอร์มแสดงถูก ทั้ง segmented รถยนต์/จักรยานยนต์ และช่องกรอก
+- กดส่งโดยไม่กรอก → `POST /service-requests` 422 และขึ้นข้อความใต้ช่องอาการ/สถานที่/จังหวัด ตามฟิลด์
+- สร้างคำขอด้วย API จริง (แล้วให้ร้านรับงาน + เปลี่ยนเป็น onTheWay) → `/mine` แสดงการ์ด "ช่างกำลังเดินทาง" → เปิดรายละเอียดเห็น timeline 3 ขั้นพร้อมเวลาและ note
+- ลบคำขอทดสอบออกจาก Atlas แล้ว (remaining=0)
+- `flutter analyze` มีแต่ info 14 รายการ, `flutter build web --release` ผ่าน
+
+ข้อจำกัดของ preview: การพิมพ์ในช่องหลายบรรทัด (textarea) และการกดปุ่มแบบ OutlinedButton/TextButton ด้วย event สังเคราะห์ไม่ทำงาน จึงยังไม่ได้กดยืนยันยกเลิกในหน้าแอป (API ยกเลิกทดสอบแล้วในรอบก่อน)
+
+## 2026-12-11 — รีวิวโค้ดหน้าเรียกรถสไลด์ (ลดซ้ำซ้อน)
+
+ทำ:
+- เพิ่ม `features/request/presentation/request_status.dart`: รวม `requestStatusText` และ `requestStatusColor` ไว้ที่เดียว
+- ลบสำเนาที่ซ้ำ: `serviceRequestStatusText` + getter `statusText` ใน model และ `_statusColor` ที่อยู่ใน 2 หน้า
+- `my_requests_page.dart`: รวม `_openForm`/`_openDetail` เป็น `_open(Widget)` ตัวเดียว (push แล้วโหลดใหม่)
+- ตัดฟิลด์ที่ไม่มีใครใช้ใน model: `serviceCodes`, `shopId` (API ยังส่งมา แต่แอปไม่ใช้)
+- แก้ lint `unnecessary_underscores`
+
+ตรวจ: `flutter analyze` 14 รายการ (info ล้วน), `flutter build web --release` ผ่าน, preview เห็นรายการคำขอและ timeline หลังรีแฟกเตอร์ถูกต้อง, ลบคำขอทดสอบออกจาก Atlas แล้ว
+
+## 2026-12-11 — Flutter: หน้าสำหรับอู่ (รับงาน + เปลี่ยนสถานะ)
+
+ทำ:
+- `service_request_repository.dart`: เพิ่ม `fetchAvailable`, `accept`, `changeStatus` (PUT /status) และรวมตัวแปลง list เป็น `_items()`
+- `shop_requests_page.dart` (ใหม่): การ์ด "รอรับงาน" จาก `GET /service-requests/available` + ปุ่ม "รับงาน" (`POST /{id}/accept`, body `{}` ให้ API หา shop เอง) → ย้ายไปหมวด "งานที่อู่รับแล้ว"
+- แตะการ์ดงานเพื่อเปิด bottom sheet เลือกสถานะถัดไป (accepted → onTheWay/arrived/completed/pending, onTheWay → arrived/pending, arrived → completed) พร้อม note ภาษาไทย; ปล่อยงานคืนระบบจะล้างออกจากรายการและโหลด available ใหม่
+- Home: ปุ่ม "งานสำหรับอู่ / รับงาน" แสดงเฉพาะ role `shopOwner`
+
+ตรวจใน preview 8091 (login เป็น somchai.shop):
+- login สำเร็จ (พิมพ์อีเมล/รหัสผ่านได้เฉพาะช่องแรกที่โฟกัส — ต้องโฟกัสรหัสผ่านก่อนแล้วจึงอีเมล)
+- หน้า Home แสดงปุ่มใหม่ + บทบาท "เจ้าของอู่ซ่อม"
+- หน้า "งานสำหรับอู่" โหลด `GET /available?pageSize=20` 200 แสดงคำขอ pending
+- กด "รับงาน" → `POST /{id}/accept` 200 → การ์ดย้ายไป "งานที่อู่รับแล้ว (1)" สถานะ "อู่รับงานแล้ว", available เหลือ 0
+- แตะการ์ด → bottom sheet 4 ตัวเลือก → เลือก "ออกเดินทาง" → `PUT /{id}/status` 200 สถานะเปลี่ยนเป็น "ช่างกำลังเดินทาง"
+- ลบคำขอทดสอบออกจาก Atlas แล้ว (remaining=0)
+- `flutter analyze` 15 รายการ (info ล้วน), `flutter build web --release` ผ่าน
+
+แก้บั๊กที่เจอ: ปุ่ม "รับงาน" ไม่แสดงใน release build เพราะ `Row` + `Spacer()` ใน Column — เปลี่ยนเป็น `Align(alignment: centerRight)` และแสดง spinner ผ่านข้อความปุ่มแทน
+
+ต่อไป: WebSocket แจ้งสถานะเรียลไทม์

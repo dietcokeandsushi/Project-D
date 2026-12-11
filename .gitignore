@@ -1,0 +1,22 @@
+# Secrets
+.env
+.env.local
+!.env.example
+
+# Go build output
+backend/bin/
+*.exe
+
+# Flutter build output
+frontend/build/
+frontend/.dart_tool/
+frontend/.flutter-plugins-dependencies
+frontend/.idea/
+frontend/*.iml
+
+# Local test screenshots
+preview-*.png
+
+# Tool folders
+.freebuff/
+.cloud-attachments/

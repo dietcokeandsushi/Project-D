@@ -1,0 +1,314 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/api/api_exception.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/state_views.dart';
+import '../data/service_request_repository.dart';
+import 'request_status.dart';
+
+/// The next statuses a shop may set, per current status.
+const Map<String, List<String>> _nextStatuses = {
+  'accepted': ['onTheWay', 'arrived', 'completed', 'pending'],
+  'onTheWay': ['arrived', 'pending'],
+  'arrived': ['completed'],
+};
+
+/// Button label for one status change.
+const Map<String, String> _actionLabels = {
+  'onTheWay': 'ออกเดินทาง',
+  'arrived': 'ถึงที่แล้ว',
+  'completed': 'ปิดงาน',
+  'pending': 'ปล่อยงานคืนระบบ',
+};
+
+/// Note saved in the history for one status change.
+const Map<String, String> _actionNotes = {
+  'onTheWay': 'ช่างออกเดินทางแล้ว',
+  'arrived': 'ช่างถึงที่แล้ว',
+  'completed': 'ซ่อมเสร็จแล้ว',
+  'pending': 'อู่ปล่อยงานคืนระบบ',
+};
+
+/// Shop screen: takes pending requests and moves them along the workflow.
+class ShopRequestsPage extends StatefulWidget {
+  const ShopRequestsPage({super.key, required this.repository});
+
+  final ServiceRequestRepository repository;
+
+  @override
+  State<ShopRequestsPage> createState() => _ShopRequestsPageState();
+}
+
+class _ShopRequestsPageState extends State<ShopRequestsPage> {
+  List<ServiceRequestItem> _available = const [];
+  /// Jobs this shop took in this session, newest first.
+  final List<ServiceRequestItem> _jobs = [];
+  bool _isLoading = true;
+  String? _error;
+  String? _busyId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final available = await widget.repository.fetchAvailable();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _available = available;
+        _isLoading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  Future<void> _accept(ServiceRequestItem request) async {
+    setState(() => _busyId = request.id);
+    try {
+      final accepted = await widget.repository.accept(request.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _available = _available.where((item) => item.id != accepted.id).toList();
+        _jobs.insert(0, accepted);
+        _busyId = null;
+      });
+      _showMessage('รับงานแล้ว กดที่งานเพื่อเปลี่ยนสถานะ');
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _busyId = null);
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _changeStatus(ServiceRequestItem request, String next) async {
+    setState(() => _busyId = request.id);
+    try {
+      final updated = await widget.repository.changeStatus(
+        request.id,
+        next,
+        note: _actionNotes[next] ?? '',
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busyId = null;
+        if (next == 'pending') {
+          // The job goes back to the pool, so another shop can take it.
+          _jobs.removeWhere((item) => item.id == updated.id);
+        } else {
+          final index = _jobs.indexWhere((item) => item.id == updated.id);
+          if (index >= 0) {
+            _jobs[index] = updated;
+          }
+        }
+      });
+      _showMessage('อัปเดตสถานะเป็น "${requestStatusText(updated.status)}" แล้ว');
+      if (next == 'pending') {
+        await _load();
+      }
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _busyId = null);
+      _showMessage(error.message);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showActions(ServiceRequestItem request) async {
+    final nextStatuses = _nextStatuses[request.status];
+    if (nextStatuses == null) {
+      return;
+    }
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Text(
+                'เปลี่ยนสถานะ ${requestStatusText(request.status)}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final status in nextStatuses)
+              ListTile(
+                leading: Icon(Icons.arrow_forward_rounded, size: 20),
+                title: Text(_actionLabels[status] ?? status),
+                subtitle: Text(requestStatusText(status)),
+                onTap: () => Navigator.of(context).pop(status),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (picked == null || !mounted) {
+      return;
+    }
+    await _changeStatus(request, picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('งานสำหรับอู่'),
+        actions: [
+          IconButton(
+            tooltip: 'โหลดคำขอใหม่',
+            onPressed: _isLoading ? null : _load,
+            icon: const Icon(Icons.refresh_rounded, size: 20),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          children: [
+            if (_error != null) ...[
+              ErrorView(message: _error!, onRetry: _load),
+              const SizedBox(height: AppSpacing.lg),
+            ] else if (_isLoading) ...[
+              const SizedBox(height: 80),
+              const LoadingView(message: 'กำลังโหลดคำขอรอรับงาน'),
+            ] else ...[
+              Text(
+                'งานที่อู่รับแล้ว (${_jobs.length})',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_jobs.isEmpty)
+                Text(
+                  'ยังไม่มีงานในมือ กด "รับงาน" จากรายการด้านล่าง',
+                  style: Theme.of(context).textTheme.bodySmall,
+                )
+              else
+                for (final job in _jobs) ...[
+                  _JobCard(request: job, onTap: () => _showActions(job)),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'รอรับงาน (${_available.length})',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (_available.isEmpty)
+                const EmptyView(message: 'ยังไม่มีคำขอใหม่ในระบบ')
+              else
+                for (final request in _available) ...[
+                  _JobCard(
+                    request: request,
+                    action: FilledButton(
+                      onPressed: _busyId == null ? () => _accept(request) : null,
+                      child: Text(_busyId == request.id ? 'กำลังรับงาน' : 'รับงาน'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _JobCard extends StatelessWidget {
+  const _JobCard({required this.request, this.action, this.onTap});
+
+  final ServiceRequestItem request;
+  final Widget? action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    requestStatusText(request.status),
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: requestStatusColor(request.status),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(request.createdText, style: textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              request.issueDescription,
+              style: textTheme.bodyMedium,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('${request.vehicleTypeText} · ${request.addressText}', style: textTheme.bodySmall),
+            if (request.contactPhone.isNotEmpty)
+              Text('โทร ${request.contactPhone}', style: textTheme.bodySmall),
+            if (action != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Align(alignment: Alignment.centerRight, child: action),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

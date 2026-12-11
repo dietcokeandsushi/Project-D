@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'core/api/api_client.dart';
+import 'core/config/app_config.dart';
+import 'core/storage/token_storage.dart';
+import 'core/theme/app_theme.dart';
+import 'features/auth/data/auth_repository.dart';
+import 'features/auth/presentation/login_page.dart';
+import 'features/diagnose/data/diagnose_repository.dart';
+import 'features/estimate/data/estimate_repository.dart';
+import 'features/shop/data/shop_repository.dart';
+import 'features/home/data/home_repository.dart';
+import 'features/request/data/service_request_repository.dart';
+import 'features/home/presentation/home_page.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Load the Thai font before the first frame, so no text is drawn with a
+  // fallback font that has no Thai glyphs.
+  await _loadThaiFont();
+
+  final tokenStorage = TokenStorage();
+  final apiClient = ApiClient(tokenStorage: tokenStorage);
+  final authRepository = AuthRepository(apiClient, tokenStorage);
+  final homeRepository = HomeRepository(apiClient);
+  final diagnoseRepository = DiagnoseRepository(apiClient);
+  final estimateRepository = EstimateRepository(apiClient);
+  final shopRepository = ShopRepository(apiClient);
+  final serviceRequestRepository = ServiceRequestRepository(apiClient);
+
+  final hasSession = await tokenStorage.hasValidSession();
+
+  runApp(
+    VehicleAssistApp(
+      authRepository: authRepository,
+      homeRepository: homeRepository,
+      diagnoseRepository: diagnoseRepository,
+      estimateRepository: estimateRepository,
+      shopRepository: shopRepository,
+      serviceRequestRepository: serviceRequestRepository,
+      initialLoggedIn: hasSession,
+    ),
+  );
+}
+
+class VehicleAssistApp extends StatefulWidget {
+  const VehicleAssistApp({
+    super.key,
+    required this.authRepository,
+    required this.homeRepository,
+    required this.diagnoseRepository,
+    required this.estimateRepository,
+    required this.shopRepository,
+    required this.serviceRequestRepository,
+    required this.initialLoggedIn,
+  });
+
+  final AuthRepository authRepository;
+  final HomeRepository homeRepository;
+  final DiagnoseRepository diagnoseRepository;
+  final EstimateRepository estimateRepository;
+  final ShopRepository shopRepository;
+  final ServiceRequestRepository serviceRequestRepository;
+  final bool initialLoggedIn;
+
+  @override
+  State<VehicleAssistApp> createState() => _VehicleAssistAppState();
+}
+
+/// Loads the bundled Thai font and waits until it is ready.
+Future<void> _loadThaiFont() async {
+  final loader = FontLoader('Sarabun');
+  for (final asset in const [
+    'assets/fonts/Sarabun-Regular.ttf',
+    'assets/fonts/Sarabun-SemiBold.ttf',
+    'assets/fonts/Sarabun-Bold.ttf',
+  ]) {
+    loader.addFont(rootBundle.load(asset));
+  }
+  await loader.load();
+}
+
+class _VehicleAssistAppState extends State<VehicleAssistApp> {
+  late bool _isLoggedIn = widget.initialLoggedIn;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: AppConfig.appName,
+      debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(),
+      home: _isLoggedIn
+          ? HomePage(
+              homeRepository: widget.homeRepository,
+              diagnoseRepository: widget.diagnoseRepository,
+              estimateRepository: widget.estimateRepository,
+              shopRepository: widget.shopRepository,
+              serviceRequestRepository: widget.serviceRequestRepository,
+              authRepository: widget.authRepository,
+              onLoggedOut: () async {
+                setState(() => _isLoggedIn = false);
+              },
+            )
+          : LoginPage(
+              authRepository: widget.authRepository,
+              onLoggedIn: (_) async {
+                setState(() => _isLoggedIn = true);
+              },
+            ),
+    );
+  }
+}
