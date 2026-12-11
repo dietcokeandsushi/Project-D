@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/polling/auto_refresher.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
 import 'request_status.dart';
@@ -26,12 +27,31 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
   bool _isRefreshing = false;
   bool _isCancelling = false;
   String? _error;
+  DateTime? _lastCheckedAt;
+  late final AutoRefresher _refresher =
+      AutoRefresher(onTick: () => _refresh(silent: true));
 
-  Future<void> _refresh() async {
-    setState(() {
-      _isRefreshing = true;
-      _error = null;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _refresher.start();
+  }
+
+  @override
+  void dispose() {
+    _refresher.stop();
+    super.dispose();
+  }
+
+  /// Polls quietly so the status and timeline stay fresh without a spinner.
+  /// A failure keeps the data on screen.
+  Future<void> _refresh({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isRefreshing = true;
+        _error = null;
+      });
+    }
     try {
       final latest = await widget.repository.fetchOne(_request.id);
       if (!mounted) {
@@ -40,6 +60,8 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
       setState(() {
         _request = latest;
         _isRefreshing = false;
+        _error = null;
+        _lastCheckedAt = DateTime.now();
       });
     } on ApiException catch (error) {
       if (!mounted) {
@@ -47,7 +69,9 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
       }
       setState(() {
         _isRefreshing = false;
-        _error = error.message;
+        if (!silent) {
+          _error = error.message;
+        }
       });
     }
   }
@@ -86,6 +110,7 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
       setState(() {
         _request = updated;
         _isCancelling = false;
+        _lastCheckedAt = DateTime.now();
       });
     } on ApiException catch (error) {
       if (!mounted) {
@@ -130,6 +155,8 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
             AppSpacing.xl,
           ),
           children: [
+            AutoRefreshHint(lastCheckedAt: _lastCheckedAt),
+            const SizedBox(height: AppSpacing.md),
             Container(
               padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(

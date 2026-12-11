@@ -4,6 +4,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
+import '../../../shared/polling/auto_refresher.dart';
 import 'request_detail_page.dart';
 import 'request_form_page.dart';
 import 'request_status.dart';
@@ -22,18 +23,32 @@ class _MyRequestsPageState extends State<MyRequestsPage> {
   List<ServiceRequestItem> _requests = const [];
   bool _isLoading = true;
   String? _error;
+  DateTime? _lastCheckedAt;
+  late final AutoRefresher _refresher =
+      AutoRefresher(onTick: () => _load(silent: true));
 
   @override
   void initState() {
     super.initState();
     _load();
+    _refresher.start();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _refresher.stop();
+    super.dispose();
+  }
+
+  /// Loads the requests. A silent load keeps the data on screen while it
+  /// refreshes, and a failure keeps the old data too.
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final requests = await widget.repository.fetchMine();
       if (!mounted) {
@@ -42,6 +57,8 @@ class _MyRequestsPageState extends State<MyRequestsPage> {
       setState(() {
         _requests = requests;
         _isLoading = false;
+        _error = null;
+        _lastCheckedAt = DateTime.now();
       });
     } on ApiException catch (error) {
       if (!mounted) {
@@ -49,7 +66,9 @@ class _MyRequestsPageState extends State<MyRequestsPage> {
       }
       setState(() {
         _isLoading = false;
-        _error = error.message;
+        if (!silent) {
+          _error = error.message;
+        }
       });
     }
   }
@@ -125,10 +144,13 @@ class _MyRequestsPageState extends State<MyRequestsPage> {
         AppSpacing.lg,
         AppSpacing.xl * 3,
       ),
-      itemCount: _requests.length,
+      itemCount: _requests.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
       itemBuilder: (context, index) {
-        final request = _requests[index];
+        if (index == 0) {
+          return AutoRefreshHint(lastCheckedAt: _lastCheckedAt);
+        }
+        final request = _requests[index - 1];
         return _RequestCard(request: request, onTap: () => _openDetail(request));
       },
     );

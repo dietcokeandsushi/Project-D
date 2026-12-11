@@ -4,6 +4,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
+import '../../../shared/polling/auto_refresher.dart';
 import 'request_status.dart';
 
 /// The next statuses a shop may set, per current status.
@@ -46,18 +47,32 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
   bool _isLoading = true;
   String? _error;
   String? _busyId;
+  DateTime? _lastCheckedAt;
+  late final AutoRefresher _refresher =
+      AutoRefresher(onTick: () => _load(silent: true));
 
   @override
   void initState() {
     super.initState();
     _load();
+    _refresher.start();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _refresher.stop();
+    super.dispose();
+  }
+
+  /// Loads both lists. A silent load keeps the lists on screen while it
+  /// refreshes, and a failure keeps the old data too.
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final results = await Future.wait([
         widget.repository.fetchAvailable(),
@@ -70,6 +85,8 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
         _available = results[0];
         _jobs = results[1];
         _isLoading = false;
+        _error = null;
+        _lastCheckedAt = DateTime.now();
       });
     } on ApiException catch (error) {
       if (!mounted) {
@@ -77,7 +94,9 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
       }
       setState(() {
         _isLoading = false;
-        _error = error.message;
+        if (!silent) {
+          _error = error.message;
+        }
       });
     }
   }
@@ -138,6 +157,9 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
     if (nextStatuses == null) {
       return;
     }
+    // Pause polling while the sheet is open, so the status the shop picked
+    // cannot change under the sheet at the same moment.
+    _refresher.pause();
 
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -165,7 +187,11 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
       ),
     );
 
-    if (picked == null || !mounted) {
+    if (!mounted) {
+      return;
+    }
+    _refresher.resume();
+    if (picked == null) {
       return;
     }
     await _changeStatus(request, picked);
@@ -202,6 +228,8 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
               const SizedBox(height: 80),
               const LoadingView(message: 'กำลังโหลดคำขอรอรับงาน'),
             ] else ...[
+              AutoRefreshHint(lastCheckedAt: _lastCheckedAt),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 'งานที่อู่รับแล้ว (${_jobs.length})',
                 style: Theme.of(context).textTheme.titleMedium,
