@@ -12,6 +12,7 @@ import 'features/estimate/data/estimate_repository.dart';
 import 'features/shop/data/shop_repository.dart';
 import 'features/home/data/home_repository.dart';
 import 'features/request/data/service_request_repository.dart';
+import 'features/vehicle/data/vehicle_repository.dart';
 import 'features/home/presentation/home_page.dart';
 
 Future<void> main() async {
@@ -29,6 +30,7 @@ Future<void> main() async {
   final estimateRepository = EstimateRepository(apiClient);
   final shopRepository = ShopRepository(apiClient);
   final serviceRequestRepository = ServiceRequestRepository(apiClient);
+  final vehicleRepository = VehicleRepository(apiClient);
 
   final hasSession = await tokenStorage.hasValidSession();
 
@@ -40,6 +42,7 @@ Future<void> main() async {
       estimateRepository: estimateRepository,
       shopRepository: shopRepository,
       serviceRequestRepository: serviceRequestRepository,
+      vehicleRepository: vehicleRepository,
       initialLoggedIn: hasSession,
     ),
   );
@@ -54,6 +57,7 @@ class VehicleAssistApp extends StatefulWidget {
     required this.estimateRepository,
     required this.shopRepository,
     required this.serviceRequestRepository,
+    required this.vehicleRepository,
     required this.initialLoggedIn,
   });
 
@@ -63,6 +67,7 @@ class VehicleAssistApp extends StatefulWidget {
   final EstimateRepository estimateRepository;
   final ShopRepository shopRepository;
   final ServiceRequestRepository serviceRequestRepository;
+  final VehicleRepository vehicleRepository;
   final bool initialLoggedIn;
 
   @override
@@ -98,6 +103,7 @@ class _VehicleAssistAppState extends State<VehicleAssistApp> {
               estimateRepository: widget.estimateRepository,
               shopRepository: widget.shopRepository,
               serviceRequestRepository: widget.serviceRequestRepository,
+              vehicleRepository: widget.vehicleRepository,
               authRepository: widget.authRepository,
               onLoggedOut: () async {
                 setState(() => _isLoggedIn = false);

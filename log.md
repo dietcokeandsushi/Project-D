@@ -354,3 +354,20 @@
 - `flutter test` ผ่าน 3/3
 - รอผล CI run แรกบน GitHub หลัง push
 
+
+## 2026-12-11 — หน้า "รถของฉัน" + โปรไฟล์ผู้ใช้ (ข้อ 3)
+
+ทำ:
+- frontend: เพิ่ม `VehicleRepository` (`frontend/lib/features/vehicle/data/vehicle_repository.dart`) เรียก API จริง `/vehicles` — `fetchMine` (GET, pageSize=50), `create` (POST), `update` (PUT `/:id`), `delete` (DELETE `/:id`); `VehicleItem.fromJson` แปลง camelCase ตรง contract, `title`/`subtitle`/`mileageText` สำหรับแสดงผล
+- frontend: หน้า `MyVehiclesPage` — รายการรถของตัวเอง (ไอคอนแยก car/motorcycle, refresh ได้), ปุ่มเพิ่มรถ (FAB + ปุ่มใน empty state), แก้ไข/ลบรายคัน; ลบมี dialog ยืนยันและ snackbar หลังลบ
+- frontend: หน้า `VehicleFormPage` (ใช้ร่วมเพิ่ม/แก้) — SegmentedButton เลือกประเภทรถ, validate ฝั่งเครื่อง (ยี่ห้อ/รุ่น/ปี/เลขไมล์), map error รายฟิลด์จาก 422 (`ApiException.fieldError`) ลงช่องที่ผิด
+- frontend: หน้า `ProfilePage` (`GET /auth/me`) — แสดงชื่อ/อีเมล/เบอร์โทร/บทบาท/รหัสอู่ (เฉพาะเจ้าของอู่)/วันที่สมัคร + ปุ่มออกจากระบบ; เพิ่ม `UserProfile` และ `fetchProfile()` ใน `auth_repository.dart`
+- frontend: wire ใน `main.dart` (สร้าง `VehicleRepository`) และ Home — ปุ่ม "รถของฉัน", ไอคอนโปรไฟล์ใน AppBar, และปุ่ม "คำขอของฉัน" กลับคืน (แก้ที่เผลอลบออกตอน wire ข้อ 3 ทำให้ `_openMyRequests` ไม่ถูกเรียก)
+- ไม่แก้ backend: ใช้ API เดิมที่มีอยู่แล้ว (`/vehicles` CRUD + `GET /auth/me`)
+
+ตรวจ:
+- `flutter analyze --no-fatal-warnings --no-fatal-infos` ผ่าน (เหลือ info lint เดิม 18 รายการ, ไม่มี warning `_openMyRequests` unused) และ `flutter test` ผ่าน 3/3
+- ทดสอบสัญญา API กับ backend + MongoDB โลคอลจริง (seed เข้า `vehicleassist_test`, API บน 8081): login customer ได้ token, `GET /auth/me` คืนโปรไฟล์, `POST /vehicles` ได้ 201, `GET /vehicles` เห็นรถที่สร้าง, `PUT /vehicles/:id` ได้ 200 และแก้ข้อมูลจริง, `DELETE` ได้ 204 และลิสต์ว่างหลังลบ (ลบข้อมูลทดสอบแล้ว)
+- `flutter build web --release` ผ่าน และเปิด preview ให้ดู (หน้า Login โหลดขึ้น; การกรอก/คลิกผ่าน synthetic events ใน Flutter web ไม่ซิงก์เข้า controller จึงยืนยันหน้า Home/รถ/โปรไฟล์ด้วยภาพ Login + ผลทดสอบ API ข้างต้นแทน — ให้ผู้ใช้ลองพิมพ์ในเบราว์เซอร์จริง)
+
+ต่อไป: ข้อ 4 หน้าจัดการร้านของอู่, ข้อ 5 polling ก่อน WebSocket

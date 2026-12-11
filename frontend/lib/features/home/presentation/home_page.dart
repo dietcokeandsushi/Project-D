@@ -12,6 +12,9 @@ import '../../request/data/service_request_repository.dart';
 import '../../request/presentation/my_requests_page.dart';
 import '../../request/presentation/request_form_page.dart';
 import '../../request/presentation/shop_requests_page.dart';
+import '../../auth/presentation/profile_page.dart';
+import '../../vehicle/data/vehicle_repository.dart';
+import '../../vehicle/presentation/my_vehicles_page.dart';
 import '../../shop/data/shop_repository.dart';
 import '../../shop/presentation/shop_detail_page.dart';
 import '../data/home_repository.dart';
@@ -25,6 +28,7 @@ class HomePage extends StatefulWidget {
     required this.estimateRepository,
     required this.shopRepository,
     required this.serviceRequestRepository,
+    required this.vehicleRepository,
     required this.authRepository,
     required this.onLoggedOut,
   });
@@ -34,6 +38,7 @@ class HomePage extends StatefulWidget {
   final EstimateRepository estimateRepository;
   final ShopRepository shopRepository;
   final ServiceRequestRepository serviceRequestRepository;
+  final VehicleRepository vehicleRepository;
   final AuthRepository authRepository;
   final Future<void> Function() onLoggedOut;
 
@@ -280,6 +285,25 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openMyVehicles() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MyVehiclesPage(repository: widget.vehicleRepository),
+      ),
+    );
+  }
+
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfilePage(
+          authRepository: widget.authRepository,
+          onLoggedOut: widget.onLoggedOut,
+        ),
+      ),
+    );
+  }
+
   void _openShopDetail(ShopSummary shop) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -310,6 +334,11 @@ class _HomePageState extends State<HomePage> {
         title: const Text('Vehicle Assist'),
         actions: [
           IconButton(
+            tooltip: 'โปรไฟล์ของฉัน',
+            onPressed: _openProfile,
+            icon: const Icon(Icons.person_rounded, size: 20),
+          ),
+          IconButton(
             tooltip: 'ออกจากระบบ',
             onPressed: _logout,
             icon: const Icon(Icons.logout_rounded, size: 20),
@@ -333,6 +362,12 @@ class _HomePageState extends State<HomePage> {
               onPressed: _openRequestForm,
               icon: const Icon(Icons.car_repair_rounded, size: 18),
               label: const Text('เรียกรถสไลด์ / ช่างนอกสถานที่'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: _openMyVehicles,
+              icon: const Icon(Icons.directions_car_rounded, size: 18),
+              label: const Text('รถของฉัน'),
             ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(

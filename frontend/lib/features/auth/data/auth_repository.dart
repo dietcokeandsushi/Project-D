@@ -1,6 +1,50 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/storage/token_storage.dart';
 
+/// Profile of the logged-in user, as returned by GET /auth/me.
+class UserProfile {
+  const UserProfile({
+    required this.id,
+    required this.email,
+    required this.fullName,
+    required this.phone,
+    required this.role,
+    required this.shopId,
+    required this.createdAt,
+  });
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) {
+    return UserProfile(
+      id: json['id']?.toString() ?? '',
+      email: json['email']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      role: json['role']?.toString() ?? 'customer',
+      shopId: json['shopId']?.toString() ?? '',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+
+  final String id;
+  final String email;
+  final String fullName;
+  final String phone;
+  final String role;
+  final String shopId;
+  final DateTime createdAt;
+
+  String get roleText {
+    switch (role) {
+      case 'shopOwner':
+        return 'เจ้าของอู่ซ่อม';
+      case 'admin':
+        return 'ผู้ดูแลระบบ';
+      default:
+        return 'ผู้ใช้บริการ';
+    }
+  }
+}
+
 /// Session data of the logged-in user.
 class AuthSession {
   const AuthSession({
@@ -61,6 +105,11 @@ class AuthRepository {
     );
 
     return AuthSession(fullName: fullName, role: role, expiresAt: expiresAt);
+  }
+
+  Future<UserProfile> fetchProfile() async {
+    final body = await _apiClient.get('/auth/me');
+    return UserProfile.fromJson(body);
   }
 
   Future<void> logout() {
