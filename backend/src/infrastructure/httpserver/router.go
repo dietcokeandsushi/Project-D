@@ -12,15 +12,16 @@ import (
 
 // Dependencies holds everything the router needs.
 type Dependencies struct {
-	Config          *config.Config
-	Tokens          *security.TokenManager
-	Auth            *handlers.AuthHandler
-	Vehicles        *handlers.VehicleHandler
-	Shops           *handlers.ShopHandler
-	Health          *handlers.HealthHandler
-	Knowledge       *handlers.KnowledgeHandler
-	Analysis        *handlers.AnalysisHandler
-	ServiceRequests *handlers.ServiceRequestHandler
+	Config               *config.Config
+	Tokens               *security.TokenManager
+	Auth                 *handlers.AuthHandler
+	Vehicles             *handlers.VehicleHandler
+	Shops                *handlers.ShopHandler
+	Health               *handlers.HealthHandler
+	Knowledge            *handlers.KnowledgeHandler
+	Analysis             *handlers.AnalysisHandler
+	ServiceRequests      *handlers.ServiceRequestHandler
+	ServiceRequestEvents *handlers.ServiceRequestWSHandler
 }
 
 // NewRouter builds the API routes and the middleware chain.
@@ -67,6 +68,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.Handle("POST "+api+"/service-requests/{id}/accept", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.Accept))))
 	mux.Handle("PUT "+api+"/service-requests/{id}/status", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.ChangeStatus))))
 	mux.Handle("POST "+api+"/service-requests/{id}/cancel", requireLogin(http.HandlerFunc(deps.ServiceRequests.Cancel)))
+	if deps.ServiceRequestEvents != nil {
+		mux.HandleFunc("GET "+api+"/service-requests/events", deps.ServiceRequestEvents.Events)
+	}
 
 	mux.HandleFunc("POST "+api+"/troubleshoot", deps.Analysis.Diagnose)
 	mux.HandleFunc("POST "+api+"/price-estimate", deps.Analysis.Estimate)

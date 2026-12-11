@@ -72,22 +72,26 @@ class ErrorView extends StatelessWidget {
   }
 }
 
-/// Small note that the screen refreshes itself from the API.
+/// Small note about how this screen gets fresh data.
 class AutoRefreshHint extends StatelessWidget {
-  const AutoRefreshHint({super.key, this.lastCheckedAt});
+  const AutoRefreshHint({super.key, this.lastCheckedAt, this.live = true});
 
   /// When the screen last got fresh data. Shows a clock icon instead of the full date.
   final DateTime? lastCheckedAt;
 
+  /// True when updates arrive live over WebSocket.
+  final bool live;
+
   @override
   Widget build(BuildContext context) {
+    final tail = live ? 'อัปเดตทันทีเมื่อสถานะเปลี่ยน' : 'อัปเดตอัตโนมัติทุก 15 วินาที';
     final text = lastCheckedAt == null
-        ? 'อัปเดตอัตโนมัติทุก 15 วินาที'
-        : 'อัปเดตล่าสุด ${lastCheckedAt!.hour.toString().padLeft(2, '0')}:${lastCheckedAt!.minute.toString().padLeft(2, '0')}:${lastCheckedAt!.second.toString().padLeft(2, '0')} น. · อัปเดตอัตโนมัติทุก 15 วินาที';
+        ? tail
+        : 'อัปเดตล่าสุด ${lastCheckedAt!.hour.toString().padLeft(2, '0')}:${lastCheckedAt!.minute.toString().padLeft(2, '0')}:${lastCheckedAt!.second.toString().padLeft(2, '0')} น. · $tail';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.autorenew_rounded, size: 14, color: AppColors.textSecondary),
+        Icon(live ? Icons.wifi_rounded : Icons.autorenew_rounded, size: 14, color: AppColors.textSecondary),
         const SizedBox(width: AppSpacing.xs),
         Text(text, style: Theme.of(context).textTheme.bodySmall),
       ],

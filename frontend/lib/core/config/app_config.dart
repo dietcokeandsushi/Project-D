@@ -13,4 +13,15 @@ class AppConfig {
   );
 
   static const int defaultPageSize = 20;
+
+  /// WebSocket address derived from [apiBaseUrl]
+  /// (http -> ws, https -> wss, then append the events path).
+  static Uri get serviceRequestEventsUri {
+    final base = Uri.parse(apiBaseUrl);
+    final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+    final path = base.path.endsWith('/')
+        ? '${base.path}service-requests/events'
+        : '${base.path}/service-requests/events';
+    return base.replace(scheme: scheme, path: path);
+  }
 }

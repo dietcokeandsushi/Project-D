@@ -18,10 +18,11 @@ var shopTransitions = map[domain.ServiceRequestStatus][]domain.ServiceRequestSta
 
 // ServiceRequestUsecase handles calls for a mobile technician.
 type ServiceRequestUsecase struct {
-	requests domain.ServiceRequestRepository
-	users    domain.UserRepository
-	vehicles domain.VehicleRepository
-	services domain.ServiceRepository
+	requests  domain.ServiceRequestRepository
+	users     domain.UserRepository
+	vehicles  domain.VehicleRepository
+	services  domain.ServiceRepository
+	publisher domain.EventPublisher
 }
 
 // NewServiceRequestUsecase builds the usecase.
@@ -31,7 +32,30 @@ func NewServiceRequestUsecase(
 	vehicles domain.VehicleRepository,
 	services domain.ServiceRepository,
 ) *ServiceRequestUsecase {
-	return &ServiceRequestUsecase{requests: requests, users: users, vehicles: vehicles, services: services}
+	return &ServiceRequestUsecase{requests: requests, users: users, vehicles: vehicles, services: services, publisher: domain.NullPublisher{}}
+}
+
+// SetPublisher chooses where change events go. A nil publisher keeps the
+// default that drops events.
+func (u *ServiceRequestUsecase) SetPublisher(publisher domain.EventPublisher) {
+	if publisher == nil {
+		publisher = domain.NullPublisher{}
+	}
+	u.publisher = publisher
+}
+
+func (u *ServiceRequestUsecase) publish(request *domain.ServiceRequest) {
+	if request == nil {
+		return
+	}
+	u.publisher.Publish(domain.ServiceRequestRealtimeEvent{
+		Type:       domain.RequestEventChanged,
+		RequestID:  request.ID,
+		Status:     request.Status,
+		CustomerID: request.CustomerID,
+		ShopID:     request.ShopID,
+		At:         request.UpdatedAt,
+	})
 }
 
 // ServiceRequestInput is the data a customer sends when creating a request.
@@ -132,6 +156,7 @@ func (u *ServiceRequestUsecase) Create(ctx context.Context, actor domain.Actor, 
 	if err := u.requests.Create(ctx, request); err != nil {
 		return nil, err
 	}
+	u.publish(request)
 	return request, nil
 }
 
@@ -234,6 +259,7 @@ func (u *ServiceRequestUsecase) Accept(ctx context.Context, actor domain.Actor, 
 		}
 		return nil, err
 	}
+	u.publish(accepted)
 	return accepted, nil
 }
 
@@ -303,6 +329,7 @@ func (u *ServiceRequestUsecase) ChangeStatus(ctx context.Context, actor domain.A
 	if err := u.requests.Update(ctx, request); err != nil {
 		return nil, err
 	}
+	u.publish(request)
 	return request, nil
 }
 
@@ -335,6 +362,7 @@ func (u *ServiceRequestUsecase) Cancel(ctx context.Context, actor domain.Actor, 
 	if err := u.requests.Update(ctx, request); err != nil {
 		return nil, err
 	}
+	u.publish(request)
 	return request, nil
 }
 

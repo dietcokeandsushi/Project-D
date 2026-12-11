@@ -13,6 +13,7 @@ import (
 	"vehicleassist/src/config"
 	"vehicleassist/src/infrastructure/database"
 	"vehicleassist/src/infrastructure/httpserver"
+	"vehicleassist/src/infrastructure/realtime"
 	"vehicleassist/src/infrastructure/security"
 	"vehicleassist/src/interface/handlers"
 	repomongo "vehicleassist/src/interface/repositories/mongo"
@@ -64,7 +65,9 @@ func main() {
 	knowledgeUsecase := usecases.NewKnowledgeUsecase(symptomRepository, causeRepository, serviceRepository)
 	troubleshootUsecase := usecases.NewTroubleshootUsecase(symptomRepository, causeRepository, serviceRepository, shopRepository)
 	estimateUsecase := usecases.NewEstimateUsecase(serviceRepository)
+	eventHub := realtime.NewHub()
 	serviceRequestUsecase := usecases.NewServiceRequestUsecase(serviceRequestRepository, userRepository, vehicleRepository, serviceRepository)
+	serviceRequestUsecase.SetPublisher(eventHub)
 
 	paginationDefaults := handlers.PaginationDefaults{
 		PageSize: int64(cfg.DefaultPageSize),
@@ -72,15 +75,16 @@ func main() {
 	}
 
 	router := httpserver.NewRouter(httpserver.Dependencies{
-		Config:          cfg,
-		Tokens:          tokens,
-		Auth:            handlers.NewAuthHandler(authUsecase),
-		Vehicles:        handlers.NewVehicleHandler(vehicleUsecase, paginationDefaults),
-		Shops:           handlers.NewShopHandler(shopUsecase, paginationDefaults),
-		Health:          handlers.NewHealthHandler(db),
-		Knowledge:       handlers.NewKnowledgeHandler(knowledgeUsecase, paginationDefaults),
-		Analysis:        handlers.NewAnalysisHandler(troubleshootUsecase, estimateUsecase),
-		ServiceRequests: handlers.NewServiceRequestHandler(serviceRequestUsecase, paginationDefaults),
+		Config:               cfg,
+		Tokens:               tokens,
+		Auth:                 handlers.NewAuthHandler(authUsecase),
+		Vehicles:             handlers.NewVehicleHandler(vehicleUsecase, paginationDefaults),
+		Shops:                handlers.NewShopHandler(shopUsecase, paginationDefaults),
+		Health:               handlers.NewHealthHandler(db),
+		Knowledge:            handlers.NewKnowledgeHandler(knowledgeUsecase, paginationDefaults),
+		Analysis:             handlers.NewAnalysisHandler(troubleshootUsecase, estimateUsecase),
+		ServiceRequests:      handlers.NewServiceRequestHandler(serviceRequestUsecase, paginationDefaults),
+		ServiceRequestEvents: handlers.NewServiceRequestWSHandler(eventHub, tokens, userRepository),
 	})
 
 	server := &http.Server{

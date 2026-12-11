@@ -1,4 +1,6 @@
 import '../../../core/api/api_client.dart';
+import '../../../core/realtime/service_request_socket.dart';
+import '../../../core/storage/token_storage.dart';
 import '../../../shared/formatters.dart';
 
 /// One status change in the history of a request.
@@ -89,9 +91,29 @@ class ServiceRequestItem {
 
 /// Calls the service request endpoints.
 class ServiceRequestRepository {
-  ServiceRequestRepository(this._apiClient);
+  ServiceRequestRepository(this._apiClient, {TokenStorage? tokenStorage})
+      : _tokenStorage = tokenStorage;
 
   final ApiClient _apiClient;
+  final TokenStorage? _tokenStorage;
+
+  /// Starts (or returns) the live connection for one screen.
+  /// [onEvent] runs when a request the user may see changes.
+  /// Call `socket.stop()` when the screen closes.
+  ServiceRequestSocket liveSocket(
+    void Function(ServiceRequestPush event) onEvent, {
+    void Function()? onConnected,
+  }) {
+    final storage = _tokenStorage;
+    if (storage == null) {
+      throw StateError('ServiceRequestRepository needs TokenStorage for live updates');
+    }
+    return ServiceRequestSocket(
+      tokenStorage: storage,
+      onEvent: onEvent,
+      onConnected: onConnected,
+    );
+  }
 
   Future<ServiceRequestItem> create({
     required String vehicleType,

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../shared/polling/auto_refresher.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
 import 'request_status.dart';
@@ -28,22 +28,35 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
   bool _isCancelling = false;
   String? _error;
   DateTime? _lastCheckedAt;
-  late final AutoRefresher _refresher =
-      AutoRefresher(onTick: () => _refresh(silent: true));
+  ServiceRequestSocket? _socket;
 
   @override
   void initState() {
     super.initState();
-    _refresher.start();
+    _socket = widget.repository.liveSocket(
+      (event) {
+        if (!mounted || !event.isRequestChanged) {
+          return;
+        }
+        if (event.requestId == _request.id) {
+          _refresh(silent: true);
+        }
+      },
+      onConnected: () {
+        if (mounted) {
+          _refresh(silent: true);
+        }
+      },
+    )..start();
   }
 
   @override
   void dispose() {
-    _refresher.stop();
+    _socket?.stop();
     super.dispose();
   }
 
-  /// Polls quietly so the status and timeline stay fresh without a spinner.
+  /// Reloads quietly when a live change arrives or a manual refresh runs.
   /// A failure keeps the data on screen.
   Future<void> _refresh({bool silent = false}) async {
     if (!silent) {

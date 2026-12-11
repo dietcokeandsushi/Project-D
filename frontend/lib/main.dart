@@ -29,7 +29,7 @@ Future<void> main() async {
   final diagnoseRepository = DiagnoseRepository(apiClient);
   final estimateRepository = EstimateRepository(apiClient);
   final shopRepository = ShopRepository(apiClient);
-  final serviceRequestRepository = ServiceRequestRepository(apiClient);
+  final serviceRequestRepository = ServiceRequestRepository(apiClient, tokenStorage: tokenStorage);
   final vehicleRepository = VehicleRepository(apiClient);
 
   final hasSession = await tokenStorage.hasValidSession();

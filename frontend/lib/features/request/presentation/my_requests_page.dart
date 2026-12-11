@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
-import '../../../shared/polling/auto_refresher.dart';
 import 'request_detail_page.dart';
 import 'request_form_page.dart';
 import 'request_status.dart';
@@ -24,19 +24,30 @@ class _MyRequestsPageState extends State<MyRequestsPage> {
   bool _isLoading = true;
   String? _error;
   DateTime? _lastCheckedAt;
-  late final AutoRefresher _refresher =
-      AutoRefresher(onTick: () => _load(silent: true));
+  ServiceRequestSocket? _socket;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _refresher.start();
+    _socket = widget.repository.liveSocket(
+      (event) {
+        if (!mounted || !event.isRequestChanged) {
+          return;
+        }
+        _load(silent: true);
+      },
+      onConnected: () {
+        if (mounted) {
+          _load(silent: true);
+        }
+      },
+    )..start();
   }
 
   @override
   void dispose() {
-    _refresher.stop();
+    _socket?.stop();
     super.dispose();
   }
 

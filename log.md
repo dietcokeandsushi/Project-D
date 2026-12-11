@@ -402,3 +402,16 @@
 - เปิด preview ที่ `http://127.0.0.1:8091` ให้ดู: ล็อกอินเจ้าของอู่แล้วเปิดหน้างานอู่ เห็นแถบ “อัปเดตล่าสุด 21:40:41 น. · อัปเดตอัตโนมัติทุก 15 วินาที” พร้อมหัวข้อ “งานที่อู่รับแล้ว (0)” และ “รอรับงาน (0)” จาก API จริง
 
 ต่อไป: WebSocket แจ้งสถานะเรียลไทม์ (แทน polling)
+## 2026-12-11 — WebSocket อัปเดตสถานะเรียลไทม์ (แทน polling)
+
+ทำ:
+- backend: เพิ่ม `domain.EventPublisher` + `ServiceRequestRealtimeEvent` และ `realtime.Hub` (`backend/src/infrastructure/realtime/hub.go`) เก็บการเชื่อมต่อที่เปิดอยู่และส่งอีเวนต์เฉพาะผู้ที่เกี่ยวข้อง — ลูกค้าเจ้าของคำขอ, admin, เจ้าของอู่เห็นทุกคำขอ `pending`, และอู่ที่รับงาน (resolve `shop_id` จากผู้ใช้ตอนเชื่อมต่อ) เห็นเฉพาะงานของร้านตัวเอง; client ที่ช้า (buffer เต็ม) จะพลาดอีเวนต์นั้นแทนการบล็อกผู้เขียน
+- backend: `ServiceRequestUsecase` มี `SetPublisher` (ค่าเริ่มต้น `NullPublisher` ไม่กระทบเทสต์เดิม) และ publish `service_request.changed` หลัง `Create`/`Accept`/`ChangeStatus`/`Cancel` สำเร็จเท่านั้น โดยมีเฉพาะ ids + status (client โหลดข้อมูลจริงจาก REST เสมอ)
+- backend: เพิ่ม `GET /api/v1/service-requests/events` (`service_request_ws_handler.go` + `websocket.go` เขียน RFC 6455 เอง ไม่เพิ่ม dependency ใหม่): browser ตั้ง header ตอนต่อ WebSocket ไม่ได้ จึงให้ client ส่ง token เป็นข้อความแรกหลังเชื่อมต่อแล้วตรวจด้วย `TokenManager` ก่อนส่ง `{"type":"connected"}`; ส่ง ping ทุก 30 วินาที; ผ่อน server timeout ไม่ให้ตัดการเชื่อมต่อยาว และแก้ `statusRecorder` ให้ส่งต่อ `http.Hijacker`/`Flusher` ไม่งั้น handshake จะ fail 500 ("hijack not supported")
+- frontend: เพิ่ม package `web_socket` 1.0.1 และ `ServiceRequestSocket` (`frontend/lib/core/realtime/service_request_socket.dart`): ต่ออัตโนมัติ, ส่ง token เป็นข้อความแรก, ต่อใหม่ทุก 3 วินาทีเมื่อหลุด, หยุดเมื่อแอปอยู่พื้นหลังและต่อใหม่เมื่อกลับมา; แปลงที่อยู่จาก `AppConfig.apiBaseUrl` (http→ws / https→wss) ใน `app_config.dart`
+- frontend: 3 หน้า (`MyRequestsPage`, `ShopRequestsPage`, `RequestDetailPage`) เปลี่ยนจาก `AutoRefresher` (polling 15 วินาที) เป็น WebSocket — รับ `service_request.changed` แล้ว silent reload ทันที, โหลดซ้ำหนึ่งครั้งตอนเพิ่ง (ต่อ) เชื่อมสำเร็จเพื่อเก็บงานที่พลาดระหว่างหลุด, หน้างานอู่หยุดรับขณะ bottom sheet เลือกสถานะเปิดอยู่; ลบ `frontend/lib/shared/polling/` ทิ้งและเปลี่ยน `AutoRefreshHint` เป็นข้อความ "อัปเดตทันทีเมื่อสถานะเปลี่ยน"
+
+ตรวจ:
+- `gofmt`, `go vet ./...`, `go test ./...` ผ่าน (เพิ่ม unit test ใหม่: hub ส่งเฉพาะคนที่เกี่ยวข้อง + accept-key ตามตัวอย่าง RFC 6455 + frame encoding); `flutter analyze --no-fatal-warnings --no-fatal-infos` ผ่าน (info 20 รายการ), `flutter test` ผ่าน 3/3, `flutter build web --release` ผ่าน
+- ทดสอบ WebSocket จริงกับ API โลคอล 8081 + MongoDB โลคอลด้วย bun client: ล็อกอินลูกค้าและอู่ → ต่อ socket ทั้งคู่ได้ `connected` → สร้างคำขอได้ 201 และทั้งสองฝั่งได้รับ `service_request.changed` (pending) ทันที → อู่ accept ได้ 200 และทั้งสองฝั่งได้รับอีเวนต์ (accepted) ทันที
+- เปิด preview ที่ `http://127.0.0.1:8091` ให้ดู: ล็อกอินเจ้าของอู่แล้วเปิดหน้างานอู่ เห็นแถบ "อัปเดตล่าสุด 21:59:54 น. · อัปเดตทันทีเมื่อสถานะเปลี่ยน" และงานที่รับแล้ว 2 รายการจาก API จริง

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
-import '../../../shared/polling/auto_refresher.dart';
 import 'request_status.dart';
 
 /// The next statuses a shop may set, per current status.
@@ -48,19 +48,31 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
   String? _error;
   String? _busyId;
   DateTime? _lastCheckedAt;
-  late final AutoRefresher _refresher =
-      AutoRefresher(onTick: () => _load(silent: true));
+  ServiceRequestSocket? _socket;
+  bool _socketPaused = false;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _refresher.start();
+    _socket = widget.repository.liveSocket(
+      (event) {
+        if (!mounted || !event.isRequestChanged || _socketPaused) {
+          return;
+        }
+        _load(silent: true);
+      },
+      onConnected: () {
+        if (mounted && !_socketPaused) {
+          _load(silent: true);
+        }
+      },
+    )..start();
   }
 
   @override
   void dispose() {
-    _refresher.stop();
+    _socket?.stop();
     super.dispose();
   }
 
@@ -157,9 +169,10 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
     if (nextStatuses == null) {
       return;
     }
-    // Pause polling while the sheet is open, so the status the shop picked
-    // cannot change under the sheet at the same moment.
-    _refresher.pause();
+    // Pause live updates while the sheet is open, so the status the shop
+    // picked cannot change under the sheet at the same moment.
+    _socketPaused = true;
+    _socket?.pause();
 
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -190,7 +203,8 @@ class _ShopRequestsPageState extends State<ShopRequestsPage> {
     if (!mounted) {
       return;
     }
-    _refresher.resume();
+    _socketPaused = false;
+    _socket?.resume();
     if (picked == null) {
       return;
     }
