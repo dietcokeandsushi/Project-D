@@ -9,7 +9,7 @@
 | Frontend | Flutter (Dart) — Android/iOS |
 | Backend | Go (REST API, JWT Bearer) |
 | Database | MongoDB (Atlas) |
-| Realtime | WebSocket (เฟสถัดไป) |
+| Realtime | WebSocket (แจ้งสถานะเรียลไทม์) |
 | Map | Google Maps Platform (ฝั่งแอป) |
 
 ## ขอบเขตงาน backend แบ่งเป็นเฟส
@@ -18,8 +18,8 @@
 | --- | --- | --- |
 | 1 | โครงระบบ, config, auth 3 บทบาท, จัดการรถ, จัดการอู่, seed | เสร็จ (รอตรวจ) |
 | 2 | วิเคราะห์อาการเบื้องต้น (symptom → สาเหตุ → อู่), ราคากลางงานซ่อม | เสร็จ (รอตรวจ) |
-| 3 | เรียกรถสไลด์/ช่างนอกสถานที่, ติดตามสถานะ, WebSocket | REST + หน้าจอแอปเสร็จ (รอตรวจ), WebSocket ยังไม่เริ่ม |
-| 4 | ใบเสนอราคา + อนุมัติการซ่อม + แนบรูป | ยังไม่เริ่ม |
+| 3 | เรียกรถสไลด์/ช่างนอกสถานที่, ติดตามสถานะ, WebSocket | REST + หน้าจอแอป + WebSocket เสร็จ (รอตรวจ) |
+| 4 | ใบเสนอราคา + อนุมัติการซ่อม + แนบรูป | เสร็จ (รอตรวจ) |
 | 5 | รีวิว (เฉพาะผู้ใช้บริการจริง) | ยังไม่เริ่ม |
 | 6 | ประวัติการซ่อม + แจ้งเตือนบำรุงรักษา | ยังไม่เริ่ม |
 | 7 | คิวว่างแบบเรียลไทม์ + อะไหล่ | ยังไม่เริ่ม |
@@ -59,6 +59,17 @@
 | REQ-R5 | ลูกค้ายกเลิกได้ก่อนช่างถึง และยกเลิกซ้ำไม่ได้ | `POST /api/v1/service-requests/{id}/cancel` | `service_requests` | tested |
 | REQ-R6 | คนอื่น/อู่ที่ไม่ได้เป็นเจ้าของงานดูหรือเปลี่ยนสถานะไม่ได้ (403) | ทุก endpoint ของ `/service-requests` | — | tested |
 | REQ-R7 | ทุกการเปลี่ยนสถานะถูกเก็บใน history พร้อมผู้กระทำและเวลา | ทุก endpoint ที่เปลี่ยนสถานะ | `service_requests.history` | tested |
+
+## Requirement Traceability (เฟส 4)
+
+| Req ID | Requirement & AC | API Endpoint | Collection | Verification |
+| --- | --- | --- | --- | --- |
+| REQ-Q1 | อู่ที่รับงานส่งใบเสนอราคา (หลายรายการ + ยอดรวม) ได้ | `POST /api/v1/service-requests/{id}/quotes` | `service_quotes` | tested |
+| REQ-Q2 | มีใบเสนอราคารออนุมัติได้ทีละใบ, อู่ที่ไม่ได้เป็นเจ้าของงานส่งไม่ได้ (403/422) | `POST /api/v1/service-requests/{id}/quotes` | `service_quotes` | tested |
+| REQ-Q3 | ลูกค้าเห็นใบเสนอราคาของคำขอตัวเอง และอนุมัติ/ปฏิเสธได้ครั้งเดียว (ซ้ำได้ 422) | `GET /api/v1/service-requests/{id}/quotes`, `POST .../{quoteId}/approve`, `POST .../{quoteId}/reject` | `service_quotes` | tested |
+| REQ-Q4 | อนุมัติแล้วใบเสนอราคาอื่นที่ยังรออยู่ถูกปฏิเสธอัตโนมัติ | `POST .../{quoteId}/approve` | `service_quotes` | tested |
+| REQ-I1 | แนบรูป jpg/png/webp ไม่เกิน 5 รูป รูปละไม่เกิน 5 MB | `POST /api/v1/service-requests/{id}/images` | `service_requests.images` | tested |
+| REQ-I2 | ไฟล์ผิดชนิดหรือใหญ่เกินถูกปฏิเสธ (422), เข้าถึงไฟล์ได้ทาง `GET /api/v1/uploads/{fileName}` | `POST /api/v1/service-requests/{id}/images` | `service_requests.images` | tested |
 
 ## Security invariants
 

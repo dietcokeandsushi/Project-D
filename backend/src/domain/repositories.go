@@ -103,6 +103,18 @@ type ServiceRequestRepository interface {
 	List(ctx context.Context, filter ServiceRequestFilter, page int64, pageSize int64) ([]ServiceRequest, int64, error)
 }
 
+// QuoteRepository stores the repair quotes of the requests.
+type QuoteRepository interface {
+	Create(ctx context.Context, quote *ServiceQuote) error
+	FindByID(ctx context.Context, id string) (*ServiceQuote, error)
+	ListByRequest(ctx context.Context, requestID string) ([]ServiceQuote, error)
+	// Decide changes a pending quote in one atomic update.
+	// It returns ErrNotFound when the quote is not pending any more.
+	Decide(ctx context.Context, id string, status QuoteStatus, at time.Time) error
+	// RejectPending rejects every pending quote of a request except keepID.
+	RejectPending(ctx context.Context, requestID string, keepID string, at time.Time) error
+}
+
 // PasswordHasher hashes and checks passwords.
 type PasswordHasher interface {
 	Hash(plain string) (string, error)

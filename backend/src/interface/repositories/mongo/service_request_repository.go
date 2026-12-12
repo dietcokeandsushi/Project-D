@@ -20,6 +20,13 @@ type requestEventDocument struct {
 	At      time.Time `bson:"at"`
 }
 
+type requestImageDocument struct {
+	ID         string    `bson:"id"`
+	FileName   string    `bson:"file_name"`
+	UploadedBy string    `bson:"uploaded_by"`
+	At         time.Time `bson:"at"`
+}
+
 type serviceRequestDocument struct {
 	ID               primitive.ObjectID     `bson:"_id,omitempty"`
 	CustomerID       primitive.ObjectID     `bson:"customer_id"`
@@ -37,6 +44,7 @@ type serviceRequestDocument struct {
 	ShopID           primitive.ObjectID     `bson:"shop_id,omitempty"`
 	CancelReason     string                 `bson:"cancel_reason"`
 	History          []requestEventDocument `bson:"history"`
+	Images           []requestImageDocument `bson:"images"`
 	CreatedAt        time.Time              `bson:"created_at"`
 	UpdatedAt        time.Time              `bson:"updated_at"`
 }
@@ -92,6 +100,7 @@ func (r *serviceRequestRepository) Update(ctx context.Context, request *domain.S
 		"shop_id":       document.ShopID,
 		"cancel_reason": document.CancelReason,
 		"history":       document.History,
+		"images":        document.Images,
 		"updated_at":    document.UpdatedAt,
 	}}
 
@@ -232,6 +241,7 @@ func toServiceRequestDocument(request *domain.ServiceRequest) (serviceRequestDoc
 		Status:           string(request.Status),
 		CancelReason:     request.CancelReason,
 		History:          toRequestEventDocuments(request.History),
+		Images:           toRequestImageDocuments(request.Images),
 		CreatedAt:        request.CreatedAt,
 		UpdatedAt:        request.UpdatedAt,
 	}
@@ -278,6 +288,19 @@ func toRequestEventDocuments(events []domain.ServiceRequestEvent) []requestEvent
 	return result
 }
 
+func toRequestImageDocuments(images []domain.ServiceRequestImage) []requestImageDocument {
+	result := []requestImageDocument{}
+	for _, image := range images {
+		result = append(result, requestImageDocument{
+			ID:         image.ID,
+			FileName:   image.FileName,
+			UploadedBy: image.UploadedBy,
+			At:         image.At,
+		})
+	}
+	return result
+}
+
 func toServiceRequestEntity(document serviceRequestDocument) *domain.ServiceRequest {
 	request := &domain.ServiceRequest{
 		ID:               document.ID.Hex(),
@@ -318,6 +341,17 @@ func toServiceRequestEntity(document serviceRequestDocument) *domain.ServiceRequ
 	}
 	if request.History == nil {
 		request.History = []domain.ServiceRequestEvent{}
+	}
+	for _, image := range document.Images {
+		request.Images = append(request.Images, domain.ServiceRequestImage{
+			ID:         image.ID,
+			FileName:   image.FileName,
+			UploadedBy: image.UploadedBy,
+			At:         image.At,
+		})
+	}
+	if request.Images == nil {
+		request.Images = []domain.ServiceRequestImage{}
 	}
 	return request
 }

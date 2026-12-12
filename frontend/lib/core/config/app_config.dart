@@ -14,6 +14,17 @@ class AppConfig {
 
   static const int defaultPageSize = 20;
 
+  /// Full address of a file path the API returned, e.g. `/uploads/a.jpg`.
+  static String mediaUrl(String path) {
+    if (path.isEmpty) {
+      return '';
+    }
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return path;
+    }
+    return '$apiBaseUrl$path';
+  }
+
   /// WebSocket address derived from [apiBaseUrl]
   /// (http -> ws, https -> wss, then append the events path).
   static Uri get serviceRequestEventsUri {

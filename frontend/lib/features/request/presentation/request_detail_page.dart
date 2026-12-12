@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/api/api_exception.dart';
@@ -7,7 +8,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
 import 'request_status.dart';
 
-/// Shows one request with its status history as a timeline.
+/// Shows one request with its photos, quotes and status history.
 class RequestDetailPage extends StatefulWidget {
   const RequestDetailPage({
     super.key,
@@ -24,8 +25,11 @@ class RequestDetailPage extends StatefulWidget {
 
 class _RequestDetailPageState extends State<RequestDetailPage> {
   late ServiceRequestItem _request = widget.request;
+  List<ServiceQuoteItem> _quotes = const [];
   bool _isRefreshing = false;
   bool _isCancelling = false;
+  bool _isUploading = false;
+  String? _busyQuoteId;
   String? _error;
   DateTime? _lastCheckedAt;
   ServiceRequestSocket? _socket;
@@ -33,6 +37,7 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
   @override
   void initState() {
     super.initState();
+    _loadQuotes();
     _socket = widget.repository.liveSocket(
       (event) {
         if (!mounted || !event.isRequestChanged) {
@@ -67,11 +72,13 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
     }
     try {
       final latest = await widget.repository.fetchOne(_request.id);
+      final quotes = await widget.repository.fetchQuotes(_request.id);
       if (!mounted) {
         return;
       }
       setState(() {
         _request = latest;
+        _quotes = quotes;
         _isRefreshing = false;
         _error = null;
         _lastCheckedAt = DateTime.now();
@@ -87,6 +94,87 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
         }
       });
     }
+  }
+
+  /// Loads the quotes of this request.
+  Future<void> _loadQuotes() async {
+    try {
+      final quotes = await widget.repository.fetchQuotes(_request.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _quotes = quotes);
+    } on ApiException {
+      // The request itself already shows errors; keep the old list.
+    }
+  }
+
+  Future<void> _pickAndUpload() async {
+    final files = await FilePicker.pickFiles(type: FileType.image);
+    if (files.isEmpty || !mounted) {
+      return;
+    }
+
+    final file = files.first;
+    final bytes = await file.xFile.readAsBytes();
+    if (!mounted) {
+      return;
+    }
+    if (bytes.isEmpty) {
+      _showMessage('อ่านไฟล์รูปไม่ได้ กรุณาเลือกรูปใหม่');
+      return;
+    }
+
+    setState(() => _isUploading = true);
+    try {
+      final updated = await widget.repository.uploadImage(
+        _request.id,
+        bytes: bytes,
+        filename: file.name,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _request = updated;
+        _isUploading = false;
+      });
+      _showMessage('แนบรูปแล้ว');
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isUploading = false);
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _decide(ServiceQuoteItem quote, {required bool approve}) async {
+    setState(() => _busyQuoteId = quote.id);
+    try {
+      await widget.repository.decideQuote(_request.id, quote.id, approve: approve);
+      final quotes = await widget.repository.fetchQuotes(_request.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _quotes = quotes;
+        _busyQuoteId = null;
+      });
+      _showMessage(approve ? 'อนุมัติใบเสนอราคาแล้ว' : 'ปฏิเสธใบเสนอราคาแล้ว');
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _busyQuoteId = null);
+      _showMessage(error.message);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _cancel() async {
@@ -196,7 +284,7 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
                 ],
               ),
             ),
-            if (_error != null) ...[
+            if (_error != null) ... [
               const SizedBox(height: AppSpacing.md),
               ErrorView(message: _error!, onRetry: _refresh),
             ],
@@ -204,6 +292,67 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
             Text('ความคืบหน้า', style: textTheme.titleMedium),
             const SizedBox(height: AppSpacing.md),
             _Timeline(events: _request.history),
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                Expanded(child: Text('รูปประกอบ', style: textTheme.titleMedium)),
+                if (!_request.isFinished)
+                  TextButton.icon(
+                    onPressed: _isUploading ? null : _pickAndUpload,
+                    icon: _isUploading
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_a_photo_rounded, size: 18),
+                    label: Text(
+                      _isUploading ? 'กำลังแนบ' : 'แนบรูป (${_request.images.length}/5)',
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_request.images.isEmpty)
+              Text('ยังไม่มีรูปแนบ', style: textTheme.bodySmall)
+            else
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final image in _request.images)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        image.fullUrl,
+                        width: 96,
+                        height: 96,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 96,
+                          height: 96,
+                          color: AppColors.divider,
+                          child: const Icon(Icons.broken_image_rounded),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('ใบเสนอราคา', style: textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            if (_quotes.isEmpty)
+              Text('อู่ยังไม่ส่งใบเสนอราคา', style: textTheme.bodySmall)
+            else
+              for (final quote in _quotes) ...[
+                _QuoteCard(
+                  quote: quote,
+                  isBusy: _busyQuoteId == quote.id,
+                  onApprove: () => _decide(quote, approve: true),
+                  onReject: () => _decide(quote, approve: false),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
             const SizedBox(height: AppSpacing.lg),
             Text('รายละเอียดคำขอ', style: textTheme.titleMedium),
             const SizedBox(height: AppSpacing.md),
@@ -249,6 +398,89 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _QuoteCard extends StatelessWidget {
+  const _QuoteCard({
+    required this.quote,
+    required this.isBusy,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final ServiceQuoteItem quote;
+  final bool isBusy;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  quote.totalText,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: quote.isPending ? AppColors.warning : requestStatusColor(
+                      quote.status == 'accepted' ? 'completed' : 'cancelled',
+                    ),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(quote.createdText, style: textTheme.bodySmall),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          for (final line in quote.items)
+            Row(
+              children: [
+                Expanded(child: Text(line.name, style: textTheme.bodyMedium)),
+                Text(line.priceText, style: textTheme.bodySmall),
+              ],
+            ),
+          if (quote.note.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('หมายเหตุ: ${quote.note}', style: textTheme.bodySmall),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(quote.statusText, style: textTheme.bodySmall),
+          if (quote.isPending) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: isBusy ? null : onApprove,
+                    child: Text(isBusy ? 'กำลังบันทึก' : 'อนุมัติ'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: isBusy ? null : onReject,
+                    child: const Text('ปฏิเสธ'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

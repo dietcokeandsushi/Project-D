@@ -435,3 +435,21 @@
 ตรวจ:
 - `gofmt`, `go vet ./...`, `go test ./...` ผ่านทุก package (handler 6/6 เคส รวม 3 เคสเดิมและ origin ใหม่ 3 เคส), `flutter test` ผ่าน 3/3
 - ทดสอบจริงกับ API โลคอล 8081 อีกรอบหลังแก้: ลูกค้าและอู่ได้รับ `connected` → สร้างคำขอ 201 ทั้งสองฝั่งเห็น `pending` ทันที → อู่รับงาน 200 ทั้งสองฝั่งเห็น `accepted` ทันที; ต่อด้วย Origin ของเบราว์เซอร์ preview ต่อสำเร็จและได้ `connected`
+
+## 2026-12-12 — เฟส 4: ใบเสนอราคา + อนุมัติการซ่อม + แนบรูป
+
+ทำ:
+- backend: เพิ่ม collection `service_quotes` (domain `ServiceQuote`/`QuoteItem`, `QuoteRepository` + mongo repository, index `idx_quote_request`) และ usecase `QuoteUsecase` — อู่ที่รับงานส่งใบเสนอราคาได้เมื่อสถานะ `accepted`/`onTheWay`/`arrived`, มี quote รออนุมัติได้ทีละใบ, ลูกค้าเจ้าของคำขออนุมัติ/ปฏิเสธได้, อนุมัติแล้ว quote ที่ยัง pending ตัวอื่นของคำขอเดียวกันถูกปฏิเสธอัตโนมัติ (atomic update เงื่อนไข `status=pending`), ทุกการเปลี่ยนส่งอีเวนต์ `service_request.changed` ผ่าน WebSocket เดิม
+- backend: แนบรูปคำขอ — `POST /service-requests/{id}/images` (multipart ฟิลด์ `file`) ตรวจชนิดไฟล์จากไบต์จริง (jpg/png/webp), ไม่เกิน 5 MB และ 5 รูปต่อคำขอ; เก็บไฟล์ด้วย `infrastructure/storage.LocalImageStore` ในโฟลเดอร์ env `UPLOAD_DIR` (ค่าเริ่มต้น `./uploads`, gitignore) และเสิร์ฟที่ `GET /api/v1/uploads/{fileName}` (ชื่อไฟล์ต้องตรง pattern สุ่มเท่านั้น)
+- backend: `ServiceRequest` มี `images[]` และ response คืน `{id,url,uploadedBy,at}`; `ServiceRequestUsecase.AttachImage` ตรวจสิทธิ์เจ้าของ/อู่ที่รับงาน, ปิดงานแล้วแนบไม่ได้
+- backend: เทสต์ถาวร `quote_usecase_test.go` (สร้าง/อนุมัติ/ปฏิเสธ/สิทธิ์/แนบรูปผิดชนิด) — `go test ./...` ผ่านทุก package
+- frontend: `ApiClient.postFile` (multipart), `AppConfig.mediaUrl`, โมเดล `ServiceQuoteItem`/`QuoteLine`/`ServiceRequestImage` + เมธอด `fetchQuotes`/`createQuote`/`decideQuote`/`uploadImage`
+- frontend: หน้ารายละเอียดคำขอเพิ่มส่วน "รูปประกอบ" (แนบรูปด้วย `file_picker`, ปุ่มแสดงจำนวน n/5) และ "ใบเสนอราคา" (การ์ดยอดรวม รายการ หมายเหตุ สถานะ + ปุ่มอนุมัติ/ปฏิเสธเมื่อยังรอลูกค้า); หน้างานอู่เพิ่มเมนู "ส่งใบเสนอราคา" พร้อม dialog กรอกหลายรายการและคิดยอดรวมสด
+- docs: อัปเดต `API_CONTRACT.md` หัวข้อ 11 (ใบเสนอราคา + รูปแนบ) และลบรายการที่ทำแล้วออกจากหัวข้อ 10
+
+ตรวจ:
+- backend: `gofmt`, `go vet ./...`, `go test ./...` ผ่านทุก package (เพิ่มเทสต์ quote 4 เคส + แนบรูป 1 เคส)
+- frontend: `flutter analyze --no-fatal-warnings --no-fatal-infos` ไม่มี error (เหลือ info เดิม), `flutter test` ผ่าน 3/3, `flutter build web --release` ผ่าน
+- ทดสอบจริงกับ API โลคอล 8081 + MongoDB โลคอล (`/tmp/phase4-test.js`, ทุกข้อผ่าน): อู่ส่งใบเสนอราคา 201 ยอด 1,800 → ส่งใบที่สองถูกบล็อก 422 → ลูกค้าเห็น 1 ใบสถานะ pending → ลูกค้าส่งใบเสนอราคาเองได้ 403 → อนุมัติ 200 → อนุมัติซ้ำ 422 → คำขอที่สองปฏิเสธ 200 → อู่พยายามอนุมัติเองได้ 403 → อัปโหลด PNG 200 แล้ว `GET /api/v1/uploads/...` คืน 200 `image/png` พร้อม CORS → อัปโหลด PDF ถูกปฏิเสธ 422
+- เปิด preview 8091 ดูด้วยตา: หน้ารายละเอียดคำขอของลูกค้าแสดง "รูปประกอบ" พร้อมรูปที่แนบจริง (ปุ่ม "แนบรูป (1/5)") และการ์ดใบเสนอราคา 1,800 บาท (เปลี่ยนแบตเตอรี่ 1,500 + ค่าบริการ 300, หมายเหตุ, "ลูกค้าอนุมัติแล้ว"); หน้างานอู่มีเมนู "ส่งใบเสนอราคา" และ dialog กรอกหลายรายการพร้อมยอดรวม
+- หมายเหตุ: ใน preview การพิมพ์/คลิกต้องยิง pointer event เองและ timer ถูก pause; ปุ่ม "แนบรูป" เปิด file dialog จริงจึงยังไม่ได้กดเลือกไฟล์ผ่าน preview (ยืนยันการอัปโหลดด้วย API แล้ว)

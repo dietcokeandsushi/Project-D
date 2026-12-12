@@ -22,6 +22,9 @@ type Dependencies struct {
 	Analysis             *handlers.AnalysisHandler
 	ServiceRequests      *handlers.ServiceRequestHandler
 	ServiceRequestEvents *handlers.ServiceRequestWSHandler
+	Quotes               *handlers.QuoteHandler
+	// Uploads serves the stored request photos. Nil turns the route off.
+	Uploads http.Handler
 }
 
 // NewRouter builds the API routes and the middleware chain.
@@ -68,6 +71,15 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.Handle("POST "+api+"/service-requests/{id}/accept", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.Accept))))
 	mux.Handle("PUT "+api+"/service-requests/{id}/status", requireLogin(requireShopOwner(http.HandlerFunc(deps.ServiceRequests.ChangeStatus))))
 	mux.Handle("POST "+api+"/service-requests/{id}/cancel", requireLogin(http.HandlerFunc(deps.ServiceRequests.Cancel)))
+	mux.Handle("POST "+api+"/service-requests/{id}/images", requireLogin(http.HandlerFunc(deps.ServiceRequests.UploadImage)))
+
+	mux.Handle("GET "+api+"/service-requests/{id}/quotes", requireLogin(http.HandlerFunc(deps.Quotes.List)))
+	mux.Handle("POST "+api+"/service-requests/{id}/quotes", requireLogin(requireShopOwner(http.HandlerFunc(deps.Quotes.Create))))
+	mux.Handle("POST "+api+"/service-requests/{id}/quotes/{quoteId}/approve", requireLogin(http.HandlerFunc(deps.Quotes.Approve)))
+	mux.Handle("POST "+api+"/service-requests/{id}/quotes/{quoteId}/reject", requireLogin(http.HandlerFunc(deps.Quotes.Reject)))
+	if deps.Uploads != nil {
+		mux.Handle("GET "+api+"/uploads/", http.StripPrefix(api+"/uploads/", deps.Uploads))
+	}
 	if deps.ServiceRequestEvents != nil {
 		mux.HandleFunc("GET "+api+"/service-requests/events", deps.ServiceRequestEvents.Events)
 	}

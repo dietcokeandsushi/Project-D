@@ -60,6 +60,7 @@ type ServiceRequest struct {
 	ShopID           string
 	CancelReason     string
 	History          []ServiceRequestEvent
+	Images           []ServiceRequestImage
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

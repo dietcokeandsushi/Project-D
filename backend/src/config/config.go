@@ -26,6 +26,7 @@ type Config struct {
 	DefaultPageSize int
 	MaxPageSize     int
 	BcryptCost      int
+	UploadDir       string
 }
 
 // Load reads the env files and fails fast when a required value is missing.
@@ -46,6 +47,7 @@ func Load() (*Config, error) {
 		DefaultPageSize: getInt("DEFAULT_PAGE_SIZE", 20),
 		MaxPageSize:     getInt("MAX_PAGE_SIZE", 100),
 		BcryptCost:      getInt("BCRYPT_COST", 12),
+		UploadDir:       getString("UPLOAD_DIR", "./uploads"),
 	}
 
 	if strings.TrimSpace(cfg.MongoURI) == "" {

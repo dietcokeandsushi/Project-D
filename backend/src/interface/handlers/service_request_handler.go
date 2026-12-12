@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"vehicleassist/src/domain"
@@ -50,6 +52,13 @@ type serviceRequestCancelRequest struct {
 	Reason string `json:"reason"`
 }
 
+type serviceRequestImageResponse struct {
+	ID         string    `json:"id"`
+	URL        string    `json:"url"`
+	UploadedBy string    `json:"uploadedBy"`
+	At         time.Time `json:"at"`
+}
+
 type serviceRequestHistoryResponse struct {
 	Status  string    `json:"status"`
 	Note    string    `json:"note"`
@@ -74,6 +83,7 @@ type serviceRequestResponse struct {
 	ShopID           string                          `json:"shopId"`
 	CancelReason     string                          `json:"cancelReason"`
 	History          []serviceRequestHistoryResponse `json:"history"`
+	Images           []serviceRequestImageResponse   `json:"images"`
 	CreatedAt        time.Time                       `json:"createdAt"`
 	UpdatedAt        time.Time                       `json:"updatedAt"`
 }
@@ -279,6 +289,71 @@ func (h *ServiceRequestHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toServiceRequestResponse(cancelled))
 }
 
+// maxImageBytes is the largest photo the API accepts.
+const maxImageBytes = 5 << 20 // 5 MB
+
+// UploadImage adds one photo to a request.
+func (h *ServiceRequestHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
+	actor, ok := middleware.ActorFrom(r.Context())
+	if !ok {
+		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "ต้องเข้าสู่ระบบก่อน", nil)
+		return
+	}
+
+	// Leave room for the multipart headers around the photo.
+	r.Body = http.MaxBytesReader(w, r.Body, maxImageBytes+(1<<20))
+	if err := r.ParseMultipartForm(maxImageBytes); err != nil {
+		writeProblem(w, r, http.StatusBadRequest, "Bad Request", "อ่านไฟล์แนบไม่ได้ หรือไฟล์ใหญ่เกิน 5 MB", nil)
+		return
+	}
+
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeProblem(w, r, http.StatusBadRequest, "Bad Request", "ไม่พบไฟล์แนบในฟิลด์ file", nil)
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(file, maxImageBytes+1))
+	if err != nil {
+		writeProblem(w, r, http.StatusBadRequest, "Bad Request", "อ่านไฟล์แนบไม่ได้", nil)
+		return
+	}
+	if len(data) > maxImageBytes {
+		writeProblem(w, r, http.StatusUnprocessableEntity, "Validation Failed", "รูปใหญ่เกิน 5 MB", map[string][]string{"file": {"รูปใหญ่เกิน 5 MB"}})
+		return
+	}
+
+	extension := imageExtension(data)
+	if extension == "" {
+		writeProblem(w, r, http.StatusUnprocessableEntity, "Validation Failed", "รองรับเฉพาะรูป jpg, png หรือ webp", map[string][]string{"file": {"รองรับเฉพาะรูป jpg, png หรือ webp"}})
+		return
+	}
+
+	updated, err := h.requests.AttachImage(r.Context(), actor, r.PathValue("id"), data, extension)
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toServiceRequestResponse(updated))
+}
+
+// imageExtension reads the real file type from the bytes, not from the name.
+func imageExtension(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	switch strings.ToLower(strings.Split(http.DetectContentType(data), ";")[0]) {
+	case "image/jpeg":
+		return "jpg"
+	case "image/png":
+		return "png"
+	case "image/webp":
+		return "webp"
+	}
+	return ""
+}
+
 func toServiceRequestResponse(request *domain.ServiceRequest) serviceRequestResponse {
 	symptomIDs := request.SymptomIDs
 	if symptomIDs == nil {
@@ -288,6 +363,16 @@ func toServiceRequestResponse(request *domain.ServiceRequest) serviceRequestResp
 	if serviceCodes == nil {
 		serviceCodes = []string{}
 	}
+	images := make([]serviceRequestImageResponse, 0, len(request.Images))
+	for _, image := range request.Images {
+		images = append(images, serviceRequestImageResponse{
+			ID:         image.ID,
+			URL:        "/uploads/" + image.FileName,
+			UploadedBy: image.UploadedBy,
+			At:         image.At,
+		})
+	}
+
 	history := make([]serviceRequestHistoryResponse, 0, len(request.History))
 	for _, event := range request.History {
 		history = append(history, serviceRequestHistoryResponse{
@@ -315,6 +400,7 @@ func toServiceRequestResponse(request *domain.ServiceRequest) serviceRequestResp
 		ShopID:           request.ShopID,
 		CancelReason:     request.CancelReason,
 		History:          history,
+		Images:           images,
 		CreatedAt:        request.CreatedAt,
 		UpdatedAt:        request.UpdatedAt,
 	}

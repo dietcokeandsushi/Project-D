@@ -2,7 +2,10 @@ package usecases
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,12 +19,19 @@ var shopTransitions = map[domain.ServiceRequestStatus][]domain.ServiceRequestSta
 	domain.RequestArrived:  {domain.RequestCompleted},
 }
 
+// maxRequestImages is how many photos one request can carry.
+const maxRequestImages = 5
+
+// allowedImageExtensions are the photo formats the API accepts.
+var allowedImageExtensions = map[string]bool{"jpg": true, "png": true, "webp": true}
+
 // ServiceRequestUsecase handles calls for a mobile technician.
 type ServiceRequestUsecase struct {
 	requests  domain.ServiceRequestRepository
 	users     domain.UserRepository
 	vehicles  domain.VehicleRepository
 	services  domain.ServiceRepository
+	images    domain.ImageStore
 	publisher domain.EventPublisher
 }
 
@@ -33,6 +43,11 @@ func NewServiceRequestUsecase(
 	services domain.ServiceRepository,
 ) *ServiceRequestUsecase {
 	return &ServiceRequestUsecase{requests: requests, users: users, vehicles: vehicles, services: services, publisher: domain.NullPublisher{}}
+}
+
+// SetImageStore chooses where attached photos are stored.
+func (u *ServiceRequestUsecase) SetImageStore(store domain.ImageStore) {
+	u.images = store
 }
 
 // SetPublisher chooses where change events go. A nil publisher keeps the
@@ -364,6 +379,68 @@ func (u *ServiceRequestUsecase) Cancel(ctx context.Context, actor domain.Actor, 
 	}
 	u.publish(request)
 	return request, nil
+}
+
+// AttachImage saves one photo and adds it to the request.
+func (u *ServiceRequestUsecase) AttachImage(ctx context.Context, actor domain.Actor, id string, data []byte, extension string) (*domain.ServiceRequest, error) {
+	if u.images == nil {
+		return nil, errors.New("image store is not configured")
+	}
+
+	request, err := u.requests.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.ensureCanView(ctx, actor, request); err != nil {
+		return nil, err
+	}
+
+	validation := domain.NewValidationError()
+	if domain.IsFinalServiceRequestStatus(request.Status) {
+		validation.Add("status", "แนบรูปในคำขอที่ปิดแล้วไม่ได้")
+	}
+	if len(request.Images) >= maxRequestImages {
+		validation.Add("images", "แนบรูปได้ไม่เกิน 5 รูปต่อคำขอ")
+	}
+	extension = strings.ToLower(strings.TrimSpace(extension))
+	if !allowedImageExtensions[extension] {
+		validation.Add("file", "รองรับเฉพาะรูป jpg, png หรือ webp")
+	}
+	if len(data) == 0 {
+		validation.Add("file", "ไฟล์รูปว่างเปล่า")
+	}
+	if validation.Any() {
+		return nil, validation
+	}
+
+	name, err := u.images.Save(data, extension)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	request.Images = append(request.Images, domain.ServiceRequestImage{
+		ID:         newImageID(),
+		FileName:   name,
+		UploadedBy: actor.UserID,
+		At:         now,
+	})
+	request.UpdatedAt = now
+
+	if err := u.requests.Update(ctx, request); err != nil {
+		return nil, err
+	}
+	u.publish(request)
+	return request, nil
+}
+
+// newImageID makes a random id for one attached photo.
+func newImageID() string {
+	buffer := make([]byte, 8)
+	if _, err := rand.Read(buffer); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(buffer)
 }
 
 // ensureCanView checks that the actor is the customer, the assigned shop or an admin.

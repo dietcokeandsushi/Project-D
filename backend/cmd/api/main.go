@@ -15,6 +15,7 @@ import (
 	"vehicleassist/src/infrastructure/httpserver"
 	"vehicleassist/src/infrastructure/realtime"
 	"vehicleassist/src/infrastructure/security"
+	"vehicleassist/src/infrastructure/storage"
 	"vehicleassist/src/interface/handlers"
 	repomongo "vehicleassist/src/interface/repositories/mongo"
 	"vehicleassist/src/usecases"
@@ -55,6 +56,7 @@ func main() {
 	causeRepository := repomongo.NewCauseRepository(db.Database)
 	serviceRepository := repomongo.NewServiceRepository(db.Database)
 	serviceRequestRepository := repomongo.NewServiceRequestRepository(db.Database)
+	quoteRepository := repomongo.NewQuoteRepository(db.Database)
 
 	hasher := security.NewBcryptHasher(cfg.BcryptCost)
 	tokens := security.NewTokenManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTTTL)
@@ -68,6 +70,16 @@ func main() {
 	eventHub := realtime.NewHub()
 	serviceRequestUsecase := usecases.NewServiceRequestUsecase(serviceRequestRepository, userRepository, vehicleRepository, serviceRepository)
 	serviceRequestUsecase.SetPublisher(eventHub)
+
+	imageStore, err := storage.NewLocalImageStore(cfg.UploadDir)
+	if err != nil {
+		slog.Error("image_store_failed", "error", err)
+		os.Exit(1)
+	}
+	serviceRequestUsecase.SetImageStore(imageStore)
+
+	quoteUsecase := usecases.NewQuoteUsecase(quoteRepository, serviceRequestRepository, userRepository)
+	quoteUsecase.SetPublisher(eventHub)
 
 	paginationDefaults := handlers.PaginationDefaults{
 		PageSize: int64(cfg.DefaultPageSize),
@@ -85,6 +97,8 @@ func main() {
 		Analysis:             handlers.NewAnalysisHandler(troubleshootUsecase, estimateUsecase),
 		ServiceRequests:      handlers.NewServiceRequestHandler(serviceRequestUsecase, paginationDefaults),
 		ServiceRequestEvents: handlers.NewServiceRequestWSHandler(eventHub, tokens, userRepository, cfg.CORSOrigins...),
+		Quotes:               handlers.NewQuoteHandler(quoteUsecase),
+		Uploads:              handlers.NewUploadHandler(imageStore.Dir()),
 	})
 
 	server := &http.Server{

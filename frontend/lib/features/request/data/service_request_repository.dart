@@ -1,4 +1,5 @@
 import '../../../core/api/api_client.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../shared/formatters.dart';
@@ -26,6 +27,102 @@ class ServiceRequestEvent {
   String get timeText => formatDateTime(at);
 }
 
+/// One photo attached to a request.
+class ServiceRequestImage {
+  const ServiceRequestImage({
+    required this.id,
+    required this.url,
+    required this.uploadedBy,
+    required this.at,
+  });
+
+  factory ServiceRequestImage.fromJson(Map<String, dynamic> json) {
+    return ServiceRequestImage(
+      id: json['id']?.toString() ?? '',
+      url: json['url']?.toString() ?? '',
+      uploadedBy: json['uploadedBy']?.toString() ?? '',
+      at: DateTime.tryParse(json['at']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+
+  final String id;
+  final String url;
+  final String uploadedBy;
+  final DateTime at;
+
+  String get fullUrl => AppConfig.mediaUrl(url);
+}
+
+/// One line of a repair quote.
+class QuoteLine {
+  const QuoteLine({required this.name, required this.price});
+
+  factory QuoteLine.fromJson(Map<String, dynamic> json) {
+    return QuoteLine(
+      name: json['name']?.toString() ?? '',
+      price: (json['price'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String name;
+  final int price;
+
+  String get priceText => '${formatBaht(price)} บาท';
+}
+
+/// The price a shop offers for one request.
+class ServiceQuoteItem {
+  const ServiceQuoteItem({
+    required this.id,
+    required this.status,
+    required this.items,
+    required this.total,
+    required this.note,
+    required this.createdAt,
+  });
+
+  factory ServiceQuoteItem.fromJson(Map<String, dynamic> json) {
+    final items = json['items'];
+
+    return ServiceQuoteItem(
+      id: json['id']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'pending',
+      items: items is List
+          ? items
+              .whereType<Map>()
+              .map((item) => QuoteLine.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : const [],
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      note: json['note']?.toString() ?? '',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+
+  final String id;
+  final String status;
+  final List<QuoteLine> items;
+  final int total;
+  final String note;
+  final DateTime createdAt;
+
+  bool get isPending => status == 'pending';
+
+  String get statusText {
+    switch (status) {
+      case 'accepted':
+        return 'ลูกค้าอนุมัติแล้ว';
+      case 'rejected':
+        return 'ลูกค้าปฏิเสธ';
+    }
+    return 'รอลูกค้าอนุมัติ';
+  }
+
+  String get totalText => '${formatBaht(total)} บาท';
+
+  String get createdText => formatDateTime(createdAt);
+}
+
 /// A call for a mobile technician or a tow truck.
 class ServiceRequestItem {
   const ServiceRequestItem({
@@ -39,10 +136,12 @@ class ServiceRequestItem {
     required this.cancelReason,
     required this.createdAt,
     required this.history,
+    required this.images,
   });
 
   factory ServiceRequestItem.fromJson(Map<String, dynamic> json) {
     final history = json['history'];
+    final images = json['images'];
 
     return ServiceRequestItem(
       id: json['id']?.toString() ?? '',
@@ -60,6 +159,12 @@ class ServiceRequestItem {
               .map((item) => ServiceRequestEvent.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : const [],
+      images: images is List
+          ? images
+              .whereType<Map>()
+              .map((item) => ServiceRequestImage.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : const [],
     );
   }
 
@@ -73,6 +178,7 @@ class ServiceRequestItem {
   final String cancelReason;
   final DateTime createdAt;
   final List<ServiceRequestEvent> history;
+  final List<ServiceRequestImage> images;
 
   String get vehicleTypeText => vehicleType == 'motorcycle' ? 'จักรยานยนต์' : 'รถยนต์';
 
@@ -181,6 +287,59 @@ class ServiceRequestRepository {
         .whereType<Map>()
         .map((item) => ServiceRequestItem.fromJson(Map<String, dynamic>.from(item)))
         .toList();
+  }
+
+  /// Quotes a shop made for one request.
+  Future<List<ServiceQuoteItem>> fetchQuotes(String id) async {
+    final body = await _apiClient.get('/service-requests/$id/quotes');
+    final items = body['items'];
+    if (items is! List) {
+      return const [];
+    }
+    return items
+        .whereType<Map>()
+        .map((item) => ServiceQuoteItem.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  /// The shop of the logged-in owner offers a price for a job it took.
+  Future<ServiceQuoteItem> createQuote(
+    String id, {
+    required List<QuoteLine> items,
+    String note = '',
+  }) async {
+    final body = await _apiClient.post('/service-requests/$id/quotes', body: {
+      'items': [
+        for (final item in items) {'name': item.name, 'price': item.price},
+      ],
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+    });
+    return ServiceQuoteItem.fromJson(body);
+  }
+
+  /// The customer approves or refuses one quote.
+  Future<ServiceQuoteItem> decideQuote(
+    String requestId,
+    String quoteId, {
+    required bool approve,
+  }) async {
+    final action = approve ? 'approve' : 'reject';
+    final body = await _apiClient.post('/service-requests/$requestId/quotes/$quoteId/$action');
+    return ServiceQuoteItem.fromJson(body);
+  }
+
+  /// Adds one photo to a request.
+  Future<ServiceRequestItem> uploadImage(
+    String id, {
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final body = await _apiClient.postFile(
+      '/service-requests/$id/images',
+      bytes: bytes,
+      filename: filename,
+    );
+    return ServiceRequestItem.fromJson(body);
   }
 
   Future<ServiceRequestItem> cancel(String id, {String reason = ''}) async {

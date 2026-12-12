@@ -613,7 +613,35 @@ category ที่ seed ไว้: `engine`, `electrical`, `brakes`, `tires`, `c
 ## 10. ยังไม่มีใน backend (อย่าเพิ่งทำ UI)
 
 - refresh token, ลืมรหัสผ่าน, ยืนยันอีเมล
-- อัปโหลดรูป (ใบเสนอราคา/รูปจุดที่เสีย)
-- WebSocket แจ้งสถานะเรียลไทม์ (ตอนนี้ใช้ `GET /service-requests/{id}` ดึงล่าสุด), รีวิว, ประวัติซ่อม, แจ้งเตือน
+- รีวิว, ประวัติซ่อม, แจ้งเตือนบำรุงรักษา
 - อะไหล่, คิวแบบละเอียด (ตอนนี้มีแค่ `queueStatus` ระดับร้าน)
 - endpoint สำหรับ admin (จัดการสมาชิก/รีวิว)
+
+## 11. เฟส 4 — ใบเสนอราคาและรูปแนบ
+
+### 11.1 ใบเสนอราคา
+
+| Method | Path | Body | ผล |
+| --- | --- | --- | --- |
+| POST | `/service-requests/{id}/quotes` | `{items:[{name,price}],note}` | `201` quote |
+| GET | `/service-requests/{id}/quotes` | — | `200` `PagedResult` ของ quote |
+| POST | `/service-requests/{id}/quotes/{quoteId}/approve` | — | `200` quote ที่ `status=accepted` |
+| POST | `/service-requests/{id}/quotes/{quoteId}/reject` | — | `200` quote ที่ `status=rejected` |
+
+- `status` ของ quote: `pending` → `accepted` / `rejected` (ตัดสินใจซ้ำ → `422` ที่ฟิลด์ `status`)
+- ส่งใบเสนอราคาได้เฉพาะอู่ที่เจ้าของงาน (`accepted`/`onTheWay`/`arrived`); งาน `pending`, งานที่ปิดแล้ว, หรืออู่ที่ไม่ใช่เจ้าของงาน → `422`/`403`
+- มี quote รออนุมัติอยู่แล้ว → `422` ที่ฟิลด์ `requestId`
+- `items` 1–10 บรรทัด, ราคาเป็นจำนวนเต็มหน่วยบาท ≥ 0, ยอดรวมมากกว่า 0
+- อนุมัติใบหนึ่งแล้ว quote `pending` อื่นของคำขอเดียวกันถูกปฏิเสธอัตโนมัติ; อนุมัติ/ปฏิเสธได้เฉพาะลูกค้าเจ้าของคำขอ (หรือ admin)
+- ทุกการเปลี่ยนแปลงส่งอีเวนต์ `service_request.changed` ผ่าน WebSocket เหมือนเดิม
+
+### 11.2 รูปแนบ
+
+| Method | Path | Body | ผล |
+| --- | --- | --- | --- |
+| POST | `/service-requests/{id}/images` | `multipart/form-data` ฟิลด์ `file` | `200` คำขอพร้อม `images[]` |
+| GET | `/uploads/{fileName}` | — | ไฟล์รูป (สาธารณะ, cache 1 วัน) |
+
+- รองรับ `jpg`, `png`, `webp` ตรวจจากไบต์จริงของไฟล์, ใหญ่สุด 5 MB, ไม่เกิน 5 รูปต่อคำขอ
+- แนบได้ทั้งลูกค้าเจ้าของคำขอและอู่ที่รับงาน; แนบในคำขอที่ปิดแล้วไม่ได้ (`422`), ไฟล์ผิดชนิด/ใหญ่เกิน → `422` ที่ฟิลด์ `file`
+- ไฟล์เก็บในโฟลเดอร์จาก env `UPLOAD_DIR` (ค่าเริ่มต้น `./uploads`, ถูก gitignore); response คืน `images[] = {id,url,uploadedBy,at}` โดย `url` เป็น path เช่น `/uploads/a1b2.jpg` ให้แอปต่อกับ base URL เอง

@@ -30,6 +30,44 @@ class ApiClient {
     return _send('PUT', path, body: body);
   }
 
+  /// Sends one file as multipart/form-data under the field [field].
+  Future<Map<String, dynamic>> postFile(
+    String path, {
+    required List<int> bytes,
+    required String filename,
+    String field = 'file',
+  }) async {
+    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Accept'] = 'application/json'
+      ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
+
+    final token = await _tokenStorage.readToken();
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+
+    http.Response response;
+    try {
+      final streamed = await _httpClient.send(request).timeout(_timeout);
+      response = await http.Response.fromStream(streamed).timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException.network('การเชื่อมต่อใช้เวลานานเกินไป กรุณาลองใหม่');
+    } catch (_) {
+      throw ApiException.network('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจว่า API เปิดอยู่');
+    }
+
+    final decoded = _decodeBody(utf8.decode(response.bodyBytes, allowMalformed: true));
+    if (response.statusCode == 401) {
+      await _tokenStorage.clear();
+      throw ApiException.fromProblem(response.statusCode, decoded);
+    }
+    if (response.statusCode >= 400) {
+      throw ApiException.fromProblem(response.statusCode, decoded);
+    }
+    return decoded;
+  }
+
   Future<void> delete(String path) async {
     await _send('DELETE', path);
   }
