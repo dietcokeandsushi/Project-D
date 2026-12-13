@@ -645,3 +645,9 @@ CI รอบแรกบน main (`fd5c03c`) + แก้:
 ตรวจ:
 - parse `render.yaml` ด้วย `gopkg.in/yaml.v3`: ผ่าน ได้ 2 services, build command ต่อบรรทัดถูก, rewrite 1 เส้นทาง
 - ยังไม่ได้ Apply Blueprint บน Render จริง และยังไม่ได้ทดสอบคำสั่ง build เว็บบน Render (ไม่มีบัญชี/ค่า Atlas)
+
+## 2026-12-13 — แก้ Blueprint: static site ห้ามมี region
+
+- Render ปฏิเสธตอน Apply: `services[1] static sites cannot have a region`
+- ลบ `region: singapore` ออกจาก service `vehicle-assist-web` ใน `render.yaml` (คงไว้ที่ service API)
+- ตรวจด้วย `gopkg.in/yaml.v3`: services[0] region=singapore, services[1] region=nil

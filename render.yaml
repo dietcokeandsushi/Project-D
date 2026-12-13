@@ -30,7 +30,6 @@ services:
   - type: web
     name: vehicle-assist-web
     runtime: static
-    region: singapore
     buildCommand: >-
       curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz | tar -xJ
       && export PATH=$PWD/flutter/bin:$PATH
