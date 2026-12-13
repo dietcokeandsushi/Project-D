@@ -57,6 +57,8 @@ func main() {
 	serviceRepository := repomongo.NewServiceRepository(db.Database)
 	serviceRequestRepository := repomongo.NewServiceRequestRepository(db.Database)
 	quoteRepository := repomongo.NewQuoteRepository(db.Database)
+	reviewRepository := repomongo.NewReviewRepository(db.Database)
+	shopRatingStore := repomongo.NewShopRatingStore(db.Database)
 
 	hasher := security.NewBcryptHasher(cfg.BcryptCost)
 	tokens := security.NewTokenManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.JWTTTL)
@@ -81,6 +83,8 @@ func main() {
 	quoteUsecase := usecases.NewQuoteUsecase(quoteRepository, serviceRequestRepository, userRepository)
 	quoteUsecase.SetPublisher(eventHub)
 
+	reviewUsecase := usecases.NewReviewUsecase(reviewRepository, serviceRequestRepository, userRepository, shopRatingStore)
+
 	paginationDefaults := handlers.PaginationDefaults{
 		PageSize: int64(cfg.DefaultPageSize),
 		MaxSize:  int64(cfg.MaxPageSize),
@@ -98,6 +102,7 @@ func main() {
 		ServiceRequests:      handlers.NewServiceRequestHandler(serviceRequestUsecase, paginationDefaults),
 		ServiceRequestEvents: handlers.NewServiceRequestWSHandler(eventHub, tokens, userRepository, cfg.CORSOrigins...),
 		Quotes:               handlers.NewQuoteHandler(quoteUsecase),
+		Reviews:              handlers.NewReviewHandler(reviewUsecase, paginationDefaults),
 		Uploads:              handlers.NewUploadHandler(imageStore.Dir()),
 	})
 

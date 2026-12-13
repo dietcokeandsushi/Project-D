@@ -1,8 +1,10 @@
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_exception.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../shared/formatters.dart';
+import '../../../shared/models/shop_review.dart';
 
 /// One status change in the history of a request.
 class ServiceRequestEvent {
@@ -326,6 +328,32 @@ class ServiceRequestRepository {
     final action = approve ? 'approve' : 'reject';
     final body = await _apiClient.post('/service-requests/$requestId/quotes/$quoteId/$action');
     return ServiceQuoteItem.fromJson(body);
+  }
+
+  /// The review of one request, or null when it has none.
+  Future<ShopReview?> fetchReview(String id) async {
+    try {
+      final body = await _apiClient.get('/service-requests/$id/review');
+      return ShopReview.fromJson(body);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  /// The customer rates the shop of a finished request. Works once per request.
+  Future<ShopReview> createReview(
+    String id, {
+    required int rating,
+    String comment = '',
+  }) async {
+    final body = await _apiClient.post('/service-requests/$id/review', body: {
+      'rating': rating,
+      if (comment.trim().isNotEmpty) 'comment': comment.trim(),
+    });
+    return ShopReview.fromJson(body);
   }
 
   /// Adds one photo to a request.

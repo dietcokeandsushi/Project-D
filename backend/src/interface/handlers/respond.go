@@ -98,6 +98,8 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, r, http.StatusConflict, "Conflict", "อีเมลนี้ถูกใช้งานแล้ว", map[string][]string{"email": {"อีเมลนี้ถูกใช้งานแล้ว"}})
 	case errors.Is(err, domain.ErrCodeTaken):
 		writeProblem(w, r, http.StatusConflict, "Conflict", "รหัสนี้ถูกใช้งานแล้ว", map[string][]string{"code": {"รหัสนี้ถูกใช้งานแล้ว"}})
+	case errors.Is(err, domain.ErrReviewTaken):
+		writeProblem(w, r, http.StatusConflict, "Conflict", "คุณรีวิวงานนี้แล้ว", map[string][]string{"requestId": {"คุณรีวิวงานนี้แล้ว"}})
 	case errors.Is(err, domain.ErrInvalidCredentials):
 		writeProblem(w, r, http.StatusUnauthorized, "Unauthorized", "อีเมลหรือรหัสผ่านไม่ถูกต้อง", nil)
 	case errors.Is(err, domain.ErrShopMissing):

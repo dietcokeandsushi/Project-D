@@ -54,6 +54,30 @@ func NewShopRepository(db *mongo.Database) domain.ShopRepository {
 	return &shopRepository{collection: db.Collection("shops")}
 }
 
+// NewShopRatingStore returns the writer of the rating summary that comes from
+// the reviews. It works on the same shops collection.
+func NewShopRatingStore(db *mongo.Database) domain.ShopRatingStore {
+	return &shopRepository{collection: db.Collection("shops")}
+}
+
+// SetRating writes the rating summary of one shop.
+func (r *shopRepository) SetRating(ctx context.Context, shopID string, average float64, count int) error {
+	objectID, err := primitive.ObjectIDFromHex(shopID)
+	if err != nil {
+		return domain.ErrNotFound
+	}
+
+	update := bson.M{"$set": bson.M{"rating_average": average, "rating_count": count}}
+	result, err := r.collection.UpdateOne(ctx, bson.M{"_id": objectID}, update)
+	if err != nil {
+		return err
+	}
+	if result.MatchedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 func (r *shopRepository) Create(ctx context.Context, shop *domain.Shop) error {
 	document, err := toShopDocument(shop)
 	if err != nil {

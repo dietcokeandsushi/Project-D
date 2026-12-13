@@ -20,7 +20,7 @@
 | 2 | วิเคราะห์อาการเบื้องต้น (symptom → สาเหตุ → อู่), ราคากลางงานซ่อม | เสร็จ (รอตรวจ) |
 | 3 | เรียกรถสไลด์/ช่างนอกสถานที่, ติดตามสถานะ, WebSocket | REST + หน้าจอแอป + WebSocket เสร็จ (รอตรวจ) |
 | 4 | ใบเสนอราคา + อนุมัติการซ่อม + แนบรูป | เสร็จ (รอตรวจ) |
-| 5 | รีวิว (เฉพาะผู้ใช้บริการจริง) | ยังไม่เริ่ม |
+| 5 | รีวิว (เฉพาะผู้ใช้บริการจริง) | เสร็จ (รอตรวจ) |
 | 6 | ประวัติการซ่อม + แจ้งเตือนบำรุงรักษา | ยังไม่เริ่ม |
 | 7 | คิวว่างแบบเรียลไทม์ + อะไหล่ | ยังไม่เริ่ม |
 
@@ -70,6 +70,16 @@
 | REQ-Q4 | อนุมัติแล้วใบเสนอราคาอื่นที่ยังรออยู่ถูกปฏิเสธอัตโนมัติ | `POST .../{quoteId}/approve` | `service_quotes` | tested |
 | REQ-I1 | แนบรูป jpg/png/webp ไม่เกิน 5 รูป รูปละไม่เกิน 5 MB | `POST /api/v1/service-requests/{id}/images` | `service_requests.images` | tested |
 | REQ-I2 | ไฟล์ผิดชนิดหรือใหญ่เกินถูกปฏิเสธ (422), เข้าถึงไฟล์ได้ทาง `GET /api/v1/uploads/{fileName}` | `POST /api/v1/service-requests/{id}/images` | `service_requests.images` | tested |
+
+## Requirement Traceability (เฟส 5)
+
+| Req ID | Requirement & AC | API Endpoint | Collection | Verification |
+| --- | --- | --- | --- | --- |
+| REQ-V1 | ลูกค้ารีวิวได้เฉพาะคำขอที่ซ่อมเสร็จแล้วของตัวเอง, คำขอที่ยังไม่เสร็จหรือของคนอื่นไม่ได้ (422/403) | `POST /api/v1/service-requests/{id}/review` | `shop_reviews` | tested |
+| REQ-V2 | 1 คำขอรีวิวได้ครั้งเดียว; รีวิวซ้ำได้ 422 (มี unique index `uniq_review_request` กันซ้ำ) | `POST /api/v1/service-requests/{id}/review` | `shop_reviews` | tested |
+| REQ-V3 | คะแนน 1–5 ดาว + ความคิดเห็นไม่เกิน 500 ตัวอักษร, คะแนนนอกร่างได้ 422 | `POST /api/v1/service-requests/{id}/review` | `shop_reviews` | tested |
+| REQ-V4 | หลังมีรีวิว `ratingAverage`/`ratingCount` ของร้านถูกคำนวณใหม่จากรีวิวทั้งหมด | `GET /api/v1/shops/{id}` | `shops` | tested |
+| REQ-V5 | ทุกคนดูรีวิวของร้านได้; รีวิวของคำขอเห็นได้เฉพาะลูกค้าเจ้าของคำขอ อู่ที่รับงาน และ admin | `GET /api/v1/shops/{id}/reviews`, `GET /api/v1/service-requests/{id}/review` | `shop_reviews` | tested |
 
 ## Security invariants
 

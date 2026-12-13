@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/models/shop_review.dart';
+import '../../../shared/widgets/rating_stars.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/shop_repository.dart';
 
@@ -28,6 +30,10 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
   ShopDetail? _shop;
   bool _isLoading = true;
   String? _errorMessage;
+  List<ShopReview> _reviews = const [];
+  int _reviewTotal = 0;
+  int _reviewPage = 1;
+  bool _isLoadingMoreReviews = false;
 
   @override
   void initState() {
@@ -43,11 +49,24 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
 
     try {
       final shop = await widget.shopRepository.fetchShop(widget.shopId);
+      // A review list that fails must not hide the shop itself.
+      var reviews = const <ShopReview>[];
+      var reviewTotal = 0;
+      try {
+        final page = await widget.shopRepository.fetchReviews(widget.shopId, pageSize: 10);
+        reviews = page.items;
+        reviewTotal = page.totalCount;
+      } on ApiException {
+        reviews = const [];
+      }
       if (!mounted) {
         return;
       }
       setState(() {
         _shop = shop;
+        _reviews = reviews;
+        _reviewTotal = reviewTotal;
+        _reviewPage = 1;
         _isLoading = false;
       });
     } on ApiException catch (error) {
@@ -58,6 +77,34 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
         _isLoading = false;
         _errorMessage = error.message;
       });
+    }
+  }
+
+  Future<void> _loadMoreReviews() async {
+    setState(() => _isLoadingMoreReviews = true);
+    try {
+      final page = await widget.shopRepository.fetchReviews(
+        widget.shopId,
+        page: _reviewPage + 1,
+        pageSize: 10,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _reviews = [..._reviews, ...page.items];
+        _reviewTotal = page.totalCount;
+        _reviewPage += 1;
+        _isLoadingMoreReviews = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isLoadingMoreReviews = false);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
 
@@ -249,9 +296,81 @@ class _ShopDetailPageState extends State<ShopDetailPage> {
               ],
             ),
           ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(child: Text('รีวิวจากลูกค้า', style: textTheme.titleMedium)),
+              // The shop shows its summary rating; this list counts the
+              // reviews that customers wrote in the app.
+              Text('ในแอป $_reviewTotal รีวิว', style: textTheme.bodySmall),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (_reviews.isEmpty)
+            Text('ยังไม่มีรีวิวที่เขียนผ่านแอป', style: textTheme.bodySmall)
+          else ...[
+            for (final review in _reviews) ...[
+              _ReviewCard(review: review),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (_reviews.length < _reviewTotal)
+              TextButton.icon(
+                onPressed: _isLoadingMoreReviews ? null : _loadMoreReviews,
+                icon: _isLoadingMoreReviews
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.expand_more_rounded, size: 18),
+                label: Text(
+                  _isLoadingMoreReviews
+                      ? 'กำลังโหลด'
+                      : 'ดูรีวิวเพิ่ม (${_reviews.length}/$_reviewTotal)',
+                ),
+              ),
+          ],
           if (!shop.isOpen) ...[
             const SizedBox(height: AppSpacing.lg),
             const EmptyView(message: 'ร้านปิดอยู่ จึงยังโทรไม่ได้'),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One review on the shop page.
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard({required this.review});
+
+  final ShopReview review;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              RatingStars(rating: review.rating.toDouble(), size: 14),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(review.nameText, style: textTheme.bodyMedium)),
+              Text(review.createdText, style: textTheme.bodySmall),
+            ],
+          ),
+          if (review.comment.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(review.comment, style: textTheme.bodyMedium),
           ],
         ],
       ),

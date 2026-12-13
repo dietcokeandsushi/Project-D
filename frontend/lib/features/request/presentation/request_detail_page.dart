@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/models/shop_review.dart';
+import '../../../shared/widgets/rating_stars.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/service_request_repository.dart';
 import 'request_status.dart';
@@ -26,6 +28,8 @@ class RequestDetailPage extends StatefulWidget {
 class _RequestDetailPageState extends State<RequestDetailPage> {
   late ServiceRequestItem _request = widget.request;
   List<ServiceQuoteItem> _quotes = const [];
+  ShopReview? _review;
+  bool _isSavingReview = false;
   bool _isRefreshing = false;
   bool _isCancelling = false;
   bool _isUploading = false;
@@ -38,6 +42,7 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
   void initState() {
     super.initState();
     _loadQuotes();
+    _loadReview();
     _socket = widget.repository.liveSocket(
       (event) {
         if (!mounted || !event.isRequestChanged) {
@@ -73,12 +78,14 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
     try {
       final latest = await widget.repository.fetchOne(_request.id);
       final quotes = await widget.repository.fetchQuotes(_request.id);
+      final review = await widget.repository.fetchReview(_request.id);
       if (!mounted) {
         return;
       }
       setState(() {
         _request = latest;
         _quotes = quotes;
+        _review = review;
         _isRefreshing = false;
         _error = null;
         _lastCheckedAt = DateTime.now();
@@ -106,6 +113,52 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
       setState(() => _quotes = quotes);
     } on ApiException {
       // The request itself already shows errors; keep the old list.
+    }
+  }
+
+  /// Loads the review this customer wrote for the request, if any.
+  Future<void> _loadReview() async {
+    try {
+      final review = await widget.repository.fetchReview(_request.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _review = review);
+    } on ApiException {
+      // The page already shows request errors; skip the review part.
+    }
+  }
+
+  Future<void> _writeReview() async {
+    final draft = await showDialog<_ReviewDraft>(
+      context: context,
+      builder: (context) => const _ReviewDialog(),
+    );
+    if (draft == null || !mounted) {
+      return;
+    }
+
+    setState(() => _isSavingReview = true);
+    try {
+      final review = await widget.repository.createReview(
+        _request.id,
+        rating: draft.rating,
+        comment: draft.comment,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _review = review;
+        _isSavingReview = false;
+      });
+      _showMessage('ขอบคุณสำหรับรีวิว');
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isSavingReview = false);
+      _showMessage(error.fieldError('rating') ?? error.message);
     }
   }
 
@@ -353,6 +406,44 @@ class _RequestDetailPageState extends State<RequestDetailPage> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
+            if (_request.status == 'completed') ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text('รีวิวอู่', style: textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.sm),
+              if (_review != null)
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.divider),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RatingStars(rating: _review!.rating.toDouble(), size: 18),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(_review!.createdText, style: textTheme.bodySmall),
+                      if (_review!.comment.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(_review!.comment, style: textTheme.bodyMedium),
+                      ],
+                    ],
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: _isSavingReview ? null : _writeReview,
+                  icon: _isSavingReview
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.star_border_rounded, size: 18),
+                  label: Text(_isSavingReview ? 'กำลังบันทึก' : 'ให้คะแนนอู่'),
+                ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             Text('รายละเอียดคำขอ', style: textTheme.titleMedium),
             const SizedBox(height: AppSpacing.md),
@@ -574,6 +665,92 @@ class _InfoRow extends StatelessWidget {
           Text(value.isEmpty ? '-' : value, style: textTheme.bodyMedium),
         ],
       ),
+    );
+  }
+}
+
+/// What the customer chose in the review dialog.
+class _ReviewDraft {
+  const _ReviewDraft({required this.rating, required this.comment});
+
+  final int rating;
+  final String comment;
+}
+
+/// Asks the customer for a star rating and a comment.
+class _ReviewDialog extends StatefulWidget {
+  const _ReviewDialog();
+
+  @override
+  State<_ReviewDialog> createState() => _ReviewDialogState();
+}
+
+class _ReviewDialogState extends State<_ReviewDialog> {
+  final TextEditingController _comment = TextEditingController();
+  int _rating = 5;
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return AlertDialog(
+      title: const Text('ให้คะแนนอู่'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('ให้ดาวสำหรับงานซ่อมนี้', style: textTheme.bodySmall),
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var star = 1; star <= 5; star++)
+                    IconButton(
+                      tooltip: '$star ดาว',
+                      onPressed: () => setState(() => _rating = star),
+                      icon: Icon(
+                        star <= _rating ? Icons.star_rounded : Icons.star_border_rounded,
+                        color: star <= _rating ? AppColors.warning : AppColors.divider,
+                      ),
+                    ),
+                ],
+              ),
+              Text('$_rating จาก 5 ดาว', style: textTheme.bodyMedium),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: _comment,
+                maxLines: 3,
+                maxLength: 500,
+                decoration: const InputDecoration(
+                  labelText: 'ความคิดเห็น (ไม่บังคับ)',
+                  hintText: 'เช่น ช่างมาตรงเวลา งานเรียบร้อย',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('ยกเลิก'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            _ReviewDraft(rating: _rating, comment: _comment.text),
+          ),
+          child: const Text('ส่งรีวิว'),
+        ),
+      ],
     );
   }
 }

@@ -115,6 +115,21 @@ type QuoteRepository interface {
 	RejectPending(ctx context.Context, requestID string, keepID string, at time.Time) error
 }
 
+// ReviewRepository stores the shop reviews of finished requests.
+type ReviewRepository interface {
+	Create(ctx context.Context, review *ShopReview) error
+	// FindByRequest returns ErrNotFound when the request has no review.
+	FindByRequest(ctx context.Context, requestID string) (*ShopReview, error)
+	ListByShop(ctx context.Context, shopID string, page int64, pageSize int64) ([]ShopReview, int64, error)
+	// Summary returns the average rating and the number of reviews of a shop.
+	Summary(ctx context.Context, shopID string) (average float64, count int, err error)
+}
+
+// ShopRatingStore keeps the rating summary that comes from the reviews.
+type ShopRatingStore interface {
+	SetRating(ctx context.Context, shopID string, average float64, count int) error
+}
+
 // PasswordHasher hashes and checks passwords.
 type PasswordHasher interface {
 	Hash(plain string) (string, error)

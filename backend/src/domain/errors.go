@@ -11,6 +11,7 @@ var (
 	ErrShopMissing        = errors.New("shop not found for this account")
 	ErrAlreadyTaken       = errors.New("request already taken by another shop")
 	ErrCodeTaken          = errors.New("code is already used")
+	ErrReviewTaken        = errors.New("this request already has a review")
 )
 
 // ValidationError carries one message per invalid field.

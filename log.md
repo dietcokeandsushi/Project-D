@@ -453,3 +453,27 @@
 - ทดสอบจริงกับ API โลคอล 8081 + MongoDB โลคอล (`/tmp/phase4-test.js`, ทุกข้อผ่าน): อู่ส่งใบเสนอราคา 201 ยอด 1,800 → ส่งใบที่สองถูกบล็อก 422 → ลูกค้าเห็น 1 ใบสถานะ pending → ลูกค้าส่งใบเสนอราคาเองได้ 403 → อนุมัติ 200 → อนุมัติซ้ำ 422 → คำขอที่สองปฏิเสธ 200 → อู่พยายามอนุมัติเองได้ 403 → อัปโหลด PNG 200 แล้ว `GET /api/v1/uploads/...` คืน 200 `image/png` พร้อม CORS → อัปโหลด PDF ถูกปฏิเสธ 422
 - เปิด preview 8091 ดูด้วยตา: หน้ารายละเอียดคำขอของลูกค้าแสดง "รูปประกอบ" พร้อมรูปที่แนบจริง (ปุ่ม "แนบรูป (1/5)") และการ์ดใบเสนอราคา 1,800 บาท (เปลี่ยนแบตเตอรี่ 1,500 + ค่าบริการ 300, หมายเหตุ, "ลูกค้าอนุมัติแล้ว"); หน้างานอู่มีเมนู "ส่งใบเสนอราคา" และ dialog กรอกหลายรายการพร้อมยอดรวม
 - หมายเหตุ: ใน preview การพิมพ์/คลิกต้องยิง pointer event เองและ timer ถูก pause; ปุ่ม "แนบรูป" เปิด file dialog จริงจึงยังไม่ได้กดเลือกไฟล์ผ่าน preview (ยืนยันการอัปโหลดด้วย API แล้ว)
+## 2026-12-13 — เฟส 5 (รีวิวร้าน + คะแนน)
+
+ทำ (backend):
+- collection ใหม่ `shop_reviews` (`shop_id`, `request_id`, `customer_id`, `customer_name`, `rating`, `comment`) + index `uniq_review_request` (unique) และ `idx_review_shop`
+- `domain/review.go` (`ShopReview`, `IsValidRating`), `ReviewRepository` + `ShopRatingStore` ใน `domain/repositories.go`, `ErrReviewTaken` → 409
+- `usecases/review_usecase.go`: รีวิวได้เฉพาะลูกค้าเจ้าของคำขอที่ `completed` เท่านั้น, 1 คำขอรีวิวได้ครั้ง, คะแนน 1–5, ความคิดเห็นไม่เกิน 500 ตัวอักษร; หลังบันทึกคำนวณ `ratingAverage`/`ratingCount` ใหม่จากรีวิวทั้งหมดแล้วเขียนลง `shops`
+- `interface/handlers/review_handler.go` + routes: `POST|GET /service-requests/{id}/review`, `GET /shops/{id}/reviews` (สาธารณะ, `PagedResult`)
+- `mongo/review_repository.go` (Create ตรวจ duplicate key → `ErrReviewTaken`), `NewShopRatingStore` + `SetRating` ใน `mongo/shop_repository.go`, wiring ใน `main.go`
+
+ทำ (frontend):
+- `shared/models/shop_review.dart`, `shared/widgets/rating_stars.dart`
+- `ShopRepository.fetchReviews` (`/shops/{id}/reviews`), `ServiceRequestRepository.fetchReview` (404 → null) และ `createReview`
+- หน้าอู่: ส่วน "รีวิวจากลูกค้า" แสดงดาว ชื่อ วันที่ ความคิดเห็น + ปุ่ม "ดูรีวิวเพิ่ม (แสดง/ทั้งหมด)"; ถ้าไม่มีรีวิวขึ้น "ยังไม่มีรีวิวที่เขียนผ่านแอป"
+- หน้าสถานะคำขอ: เมื่อ `completed` มีส่วน "รีวิวอู่" — ถ้ามีรีวิวแล้วแสดงดาว + ความคิดเห็น, ถ้ายังไม่มีมีปุ่ม "ให้คะแนนอู่" เปิดไดอะล็อกเลือก 1–5 ดาว + ความคิดเห็น (ไม่บังคับ)
+
+ตรวจ:
+- `gofmt -l .` ไม่มีไฟล์, `go vet ./...` ผ่าน, `go test ./...` ผ่าน (เพิ่ม `review_usecase_test.go` 4 เคส: สร้างรีวิวแล้วอัปเดตคะแนนร้าน, ค่าเฉลี่ยหลายรีวิว 4.5/2, สิทธิ์/สถานะ, คะแนนนอกร่าง)
+- `flutter analyze` 21 issues (info เดิม ไม่มี error), `flutter test` 3/3, `flutter build web --release` ผ่าน
+- ทดสอบ API จริง 8081 + MongoDB โลคัล (`/tmp/phase5-test.js`): รีวิว 201, รีวิวซ้ำ 422 `requestId`, คะแนน 6 → 422 `rating`, คำขอที่ยังไม่เสร็จ 422, อู่สร้างรีวิว 403, GET รีวิวของคำขอ 200 (ลูกค้า/อู่ที่รับงาน/admin), GET `/shops/{id}/reviews` มีรีวิวใหม่, `ratingAverage` เปลี่ยนตามรีวิว (5 → 4.33 → 4.0), comment ถูก trim, ยังไม่มีรีวิว → 404
+- preview 8091: หน้าอู่ "อู่ช่างสมชาย การาจ" แสดง "รีวิวจากลูกค้า · ในแอป 4 รีวิว" พร้อมการ์ดรีวิว 4 ใบ (ดาว/ชื่อ/วันที่/ข้อความ) และการ์ดสรุปร้าน 4.0 (4 รีวิว); หน้าสถานะคำขอที่ซ่อมเสร็จแสดงส่วน "รีวิวอู่" + ปุ่ม "ให้คะแนนอู่"
+
+หมายเหตุ:
+- คะแนนร้านที่ seed ไว้ (เช่น 4.8 / 63 รีวิว) เป็นค่าตั้งต้น; เมื่อมีรีวิวจริงครั้งแรก ระบบจะคำนวณใหม่จากรีวิวจริงทั้งหมด (จำนวนจึงลดลงเหลือเท่ารีวิวจริง) — ตั้งใจให้คะแนนมาจากผู้ใช้บริการจริงเท่านั้น
+- ไดอะล็อกให้คะแนนยังไม่ได้เห็นใน preview: หน้าถูกพัก (paused) ทำให้แอนิเมชันของไดอะล็อกไม่เล่นและภาพนิ่งไม่แสดง; การบันทึกรีวิวตรวจด้วย API จริงแทน

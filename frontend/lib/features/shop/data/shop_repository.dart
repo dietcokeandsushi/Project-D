@@ -1,4 +1,5 @@
 import '../../../core/api/api_client.dart';
+import '../../../shared/models/shop_review.dart';
 
 /// Full shop details shown on the shop detail screen.
 class ShopDetail {
@@ -89,6 +90,16 @@ class ShopDetail {
   }
 }
 
+/// One page of the reviews of a shop.
+class ShopReviewPage {
+  const ShopReviewPage({required this.items, required this.totalCount});
+
+  final List<ShopReview> items;
+  final int totalCount;
+
+  bool get hasMore => items.length < totalCount;
+}
+
 /// Reads and changes the shop of the logged-in owner.
 class ShopRepository {
   ShopRepository(this._apiClient);
@@ -98,6 +109,28 @@ class ShopRepository {
   Future<ShopDetail> fetchShop(String id) async {
     final body = await _apiClient.get('/shops/$id');
     return ShopDetail.fromJson(body);
+  }
+
+  /// Reviews of one shop, newest first. Anyone may read them.
+  Future<ShopReviewPage> fetchReviews(
+    String shopId, {
+    int page = 1,
+    int pageSize = 10,
+  }) async {
+    final body = await _apiClient.get('/shops/$shopId/reviews', query: {
+      'page': '$page',
+      'pageSize': '$pageSize',
+    });
+    final items = body['items'];
+    return ShopReviewPage(
+      items: items is List
+          ? items
+              .whereType<Map>()
+              .map((item) => ShopReview.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : const [],
+      totalCount: (body['totalCount'] as num?)?.toInt() ?? 0,
+    );
   }
 
   /// Returns the first shop of the logged-in owner. Throws ApiException 404 when none exists.

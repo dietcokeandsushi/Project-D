@@ -108,6 +108,20 @@ func (d *DB) EnsureIndexes(ctx context.Context) error {
 		return err
 	}
 
+	_, err = d.Database.Collection("shop_reviews").Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "request_id", Value: 1}},
+			Options: options.Index().SetUnique(true).SetName("uniq_review_request"),
+		},
+		{
+			Keys:    bson.D{{Key: "shop_id", Value: 1}, {Key: "created_at", Value: -1}},
+			Options: options.Index().SetName("idx_review_shop"),
+		},
+	})
+	if err != nil {
+		return err
+	}
+
 	_, err = d.Database.Collection("shops").Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{
 			Keys:    bson.D{{Key: "address.location", Value: "2dsphere"}},
