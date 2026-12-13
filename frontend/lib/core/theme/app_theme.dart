@@ -152,6 +152,17 @@ ThemeData buildAppTheme() {
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        backgroundColor: AppColors.surface,
+        foregroundColor: AppColors.textSecondary,
+        selectedBackgroundColor: AppColors.accentSoft,
+        selectedForegroundColor: AppColors.accent,
+        side: const BorderSide(color: AppColors.divider),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+    ),
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),
       backgroundColor: AppColors.surface,

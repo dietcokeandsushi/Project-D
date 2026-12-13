@@ -103,14 +103,17 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppRadius.card),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                      ),
+                      child: const Icon(Icons.car_repair_rounded, color: AppColors.accent, size: 28),
                     ),
-                    child: const Icon(Icons.car_repair_rounded, color: AppColors.accent, size: 28),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text('Vehicle Assist', style: textTheme.headlineMedium),
