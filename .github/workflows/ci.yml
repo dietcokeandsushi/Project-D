@@ -38,6 +38,56 @@ jobs:
           TEST_MONGODB_URI: mongodb://127.0.0.1:27017
         run: go test ./src/interface/repositories/mongo/... -count=1 -v
 
+  api:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    env:
+      APP_ENV: test
+      APP_HOST: 127.0.0.1
+      APP_PORT: '8081'
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB: vehicleassist_ci
+      JWT_SECRET: ci-secret-at-least-32-characters-long!!
+      CORS_ORIGINS: http://127.0.0.1:8091
+      BCRYPT_COST: '4'
+      UPLOAD_DIR: ./uploads
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Seed the database
+        working-directory: backend
+        run: go run ./cmd/seed
+      - name: Build and start the API
+        working-directory: backend
+        run: |
+          go build -o /tmp/api ./cmd/api
+          nohup /tmp/api > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8081/api/v1/health" > /dev/null; then
+              echo "API is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API did not start"
+          cat /tmp/api.log
+          exit 1
+      - name: API tests
+        working-directory: backend
+        run: node tests/api/run.mjs
+      - name: API log on failure
+        if: failure()
+        run: cat /tmp/api.log
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -55,3 +105,15 @@ jobs:
       - name: Tests
         working-directory: frontend
         run: flutter test
+      - name: Build web
+        working-directory: frontend
+        run: flutter build web --release --dart-define=API_BASE_URL=http://127.0.0.1:8080/api/v1
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image
+        run: docker build -t vehicle-assist-api backend
+      - name: Check the compose file
+        run: docker compose config -q

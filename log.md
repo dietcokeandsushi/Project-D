@@ -558,3 +558,23 @@
 ตรวจแล้วไม่พบปัญหาเรื่องฟอนต์ สีอ่านง่าย หรือข้อความล้นในหน้าอื่น — การ์ดทุกหน้าใช้มุม 20, ปุ่มเป็นแคปซูล, ตัวเลข/ทะเบียนใช้ IBM Plex Mono
 
 ตรวจซ้ำ: `flutter analyze` 25 issues (info เดิม ไม่มี error/warning), `flutter test` 5/5, `flutter build web --release` ผ่าน และเปิดหน้า Home ตามปกติได้หลังถอดโค้ดชั่วคราวออก
+## 2026-12-13 — เตรียม deploy + ย้ายชุดทดสอบ API เข้าเรโป + CI
+
+Deploy:
+- `backend/Dockerfile` (multi-stage, alpine, รันด้วย user `app`, มีทั้ง `/app/api` และ `/app/seed`, volume `/app/uploads`) และ `backend/.dockerignore`
+- `frontend/Dockerfile` (build ด้วย `ghcr.io/cirruslabs/flutter:stable`, รับ `API_BASE_URL` เป็น build arg, เสิร์ฟด้วย nginx) + `frontend/nginx.conf` (SPA fallback, cache assets, gzip) + `frontend/.dockerignore`
+- `docker-compose.yml` สำหรับทดสอบทั้งระบบในเครื่อง: mongo + api (8080) + web (8088) พร้อมโวลุ่มข้อมูลและรูป
+- API เดิม bind `127.0.0.1` ตายตัว จึงเพิ่ม `APP_HOST` ใน config (ค่าเริ่มต้น `127.0.0.1`, Dockerfile/compose ตั้ง `0.0.0.0`) และให้ `cmd/api` ใช้ค่านี้
+- `backend/.env.example` เพิ่ม `APP_HOST` และ `UPLOAD_DIR`
+- `docs/DEPLOY.md`: วิธีตั้ง MongoDB Atlas, ตัวแปรที่ต้องตั้ง, ทางเลือก Render/Railway/Fly.io/VPS, การ seed ครั้งแรก, เช็กลิสต์หลัง deploy (health, รูปในโวลุ่ม, WebSocket wss)
+- `README.md`: อัปเดตตาราง env, หัวข้อทดสอบ, deploy, รายการ endpoint (ใบเสนอราคา/รีวิว/ประวัติ/WebSocket), ฟอนต์
+
+ทดสอบ API + CI:
+- ย้ายสคริปต์ทดสอบจาก `/tmp` เข้า `backend/tests/api/` เป็น `client.mjs` (helper ร่วม), `01-quotes.mjs`, `02-reviews.mjs`, `03-history.mjs`, `04-request-form.mjs` และ `run.mjs` (รันทุกชุดตามลำดับ, ใช้ `API_BASE_URL` จาก env)
+- `.github/workflows/ci.yml` เพิ่มงาน `api` (MongoDB service, seed, build+start API, รอ health, รัน `node tests/api/run.mjs`) และงาน `docker` (build อิมเมจ API + `docker compose config -q`) พร้อมเพิ่ม `flutter build web` ในงาน frontend
+- แก้เทสต์ `02-reviews`: เดิมนับ `ratingCount` จากร้าน ซึ่ง seed ใส่คะแนนตัวอย่างไว้ (38) ทำให้รอบแรกบนฐานข้อมูลใหม่ล้มเหลว → เปลี่ยนไปนับจำนวนรีวิวจริงจาก `GET /shops/{id}/reviews` แทน
+
+ตรวจ:
+- รันชุดทดสอบใหม่กับ MongoDB ฐานข้อมูลสด (`vehicleassist_ci2`) ผ่านทั้ง 4 ชุด (ALL SUITES PASS) และรันซ้ำผ่านอีกครั้ง
+- `gofmt -l`, `go vet ./...`, `go test ./...` ผ่าน
+- ยังตรวจ Docker build ไม่ได้ เพราะเครื่องนี้ไม่มี Docker — ให้ CI งาน `docker` เป็นตัวยืนยัน

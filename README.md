@@ -21,7 +21,7 @@ frontend/   แอป Flutter
   lib/core          config, http client, storage
   lib/features      auth, home, diagnose, estimate, shop, request
   lib/shared        formatter และ widget ที่ใช้ร่วมกัน
-  assets/fonts      ฟอนต์ Sarabun (ฝังในแอป)
+  assets/fonts      ฟอนต์ IBM Plex Sans Thai และ IBM Plex Mono (ฝังในแอป)
 ```
 
 ## สิ่งที่ต้องมี
@@ -60,6 +60,7 @@ cp .env.example .env.local   # ใส่ค่าจริงในไฟล์�
 | `MONGODB_URI` | ใช่ | — | connection string ของ Atlas ถ้าว่าง API จะไม่ยอม start |
 | `JWT_SECRET` | ใช่ | — | ต้องยาวอย่างน้อย 32 ตัวอักษร |
 | `MONGODB_DB` | ไม่ | `vehicle_assist` | ชื่อฐานข้อมูล |
+| `APP_HOST` | ไม่ | `127.0.0.1` | ใช้ `0.0.0.0` เมื่อรันใน Docker หรือเซิร์ฟเวอร์ |
 | `APP_PORT` | ไม่ | `8080` | พอร์ตของ API |
 | `APP_ENV` | ไม่ | `development` | `development` หรือ `production` |
 | `API_PREFIX` | ไม่ | `/api/v1` | |
@@ -69,6 +70,7 @@ cp .env.example .env.local   # ใส่ค่าจริงในไฟล์�
 | `DEFAULT_PAGE_SIZE` | ไม่ | `20` | |
 | `MAX_PAGE_SIZE` | ไม่ | `100` | |
 | `BCRYPT_COST` | ไม่ | `12` | |
+| `UPLOAD_DIR` | ไม่ | `./uploads` | ที่เก็บรูปคำขอ ต้องเป็นโวลุ่มเมื่อ deploy |
 
 สร้าง `JWT_SECRET` แบบสุ่มได้ด้วย:
 
@@ -133,9 +135,48 @@ seed ยังสร้างอู่ 13 แห่ง, อาการ 18 อ�
 
 ## เทสต์และ CI
 
-- Backend: รัน `go test ./...` ในโฟลเดอร์ `backend` (เทสต์ฝั่ง repository ใช้ MongoDB จริงผ่าน `TEST_MONGODB_URI` ถ้าไม่มีจะข้าม)
-- Frontend: รัน `flutter test` ในโฟลเดอร์ `frontend`
-- `README`/CI: `.github/workflows/ci.yml` รันเทสต์ทั้งสองฝั่งทุก push / pull request (มี MongoDB 7 เป็น service ให้เทสต์ backend)
+- Backend unit + repository tests: `cd backend && go test ./...` (repository tests ใช้ MongoDB จริงผ่าน `TEST_MONGODB_URI`)
+- Frontend: `cd frontend && flutter test`
+- **API tests** (ทดสอบผ่าน HTTP จริง ดูข้อ "ทดสอบ API" ด้านล่าง)
+- CI: `.github/workflows/ci.yml` รัน 4 งานทุก push / pull request
+  - `backend` — gofmt, go vet, go test (มี MongoDB 7 เป็น service)
+  - `api` — seed ฐานข้อมูล, เปิด API, รัน `backend/tests/api/run.mjs`
+  - `frontend` — analyze, test, build web
+  - `docker` — build อิมเมจ API และตรวจ `docker-compose.yml`
+
+## ทดสอบ API
+
+สคริปต์อยู่ใน `backend/tests/api/` (ใช้ Node 20 ขึ้นไป ไม่ต้องติดตั้ง dependency)
+
+```bash
+# 1. เปิด MongoDB และ seed ฐานข้อมูลทดสอบ
+cd backend
+export MONGODB_URI=mongodb://127.0.0.1:27017 MONGODB_DB=vehicleassist_ci \
+       JWT_SECRET=local-dev-secret-at-least-32-characters-long!! \
+       CORS_ORIGINS=http://127.0.0.1:8091 BCRYPT_COST=4 APP_PORT=8081 UPLOAD_DIR=/tmp/api-uploads
+go run ./cmd/seed
+
+# 2. เปิด API (อีกหน้าต่าง)
+go run ./cmd/api
+
+# 3. รันชุดทดสอบ (อีกหน้าต่าง)
+cd ..
+API_BASE_URL=http://127.0.0.1:8081/api/v1 node backend/tests/api/run.mjs
+```
+
+ชุดที่มี: `01-quotes` (ใบเสนอราคา + อัปโหลดรูป), `02-reviews` (รีวิว + คะแนนร้าน), `03-history` (ประวัติ + แจ้งเตือน), `04-request-form` (ฟอร์มส่งรถ + รหัสบริการ)
+
+## Deploy
+
+ขั้นตอน deploy จริง (MongoDB Atlas, Render/Railway/Fly.io/VPS, ตัวแปรที่ต้องตั้ง, ตรวจหลังขึ้น) อยู่ใน [`docs/DEPLOY.md`](docs/DEPLOY.md)
+
+ทดสอบทั้งระบบในเครื่องด้วย Docker:
+
+```bash
+docker compose up --build
+# เว็บ http://localhost:8088 · API http://localhost:8080/api/v1/health
+docker compose exec api /app/seed
+```
 
 ## ภาพรวม API
 
@@ -149,7 +190,9 @@ seed ยังสร้างอู่ 13 แห่ง, อาการ 18 อ�
 | อู่ซ่อม | `GET /shops` (ค้นหา/กรอง/แบ่งหน้า), `GET /shops/{id}`, `POST /shops`, `PUT/DELETE /shops/{id}` |
 | วิเคราะห์อาการ | `GET /symptoms`, `POST /troubleshoot` |
 | ประเมินราคา | `GET /services`, `POST /price-estimate` |
-| เรียกรถสไลด์ | `POST /service-requests`, `GET /service-requests/mine`, `GET /service-requests/available`, `GET /service-requests/{id}`, `POST /service-requests/{id}/accept`, `PATCH /service-requests/{id}/status`, `POST /service-requests/{id}/cancel` |
+| เรียกรถสไลด์ | `POST /service-requests`, `GET /service-requests/mine`, `GET /service-requests/available`, `GET /service-requests/{id}`, `POST /service-requests/{id}/accept`, `PUT /service-requests/{id}/status`, `POST /service-requests/{id}/cancel`, `GET /service-requests/events` (WebSocket) |
+| ใบเสนอราคา | `/service-requests/{id}/quotes`, `.../quotes/{quoteId}/approve`, `.../reject` |
+| รีวิวและประวัติ | `POST/GET /service-requests/{id}/review`, `GET /shops/{id}/reviews`, `GET /repair-history`, `GET /maintenance-reminders` |
 | ข้อมูลความรู้ (admin) | `/admin/symptoms`, `/admin/causes`, `/admin/services` |
 
 รายละเอียด request/response ทั้งหมดอยู่ใน [`API_CONTRACT.md`](API_CONTRACT.md)
@@ -162,5 +205,5 @@ validation ที่ไม่ผ่านจะได้ 422 และมี `er
 
 ## หมายเหตุ
 
-- หน้าเรียลไทม์ยังไม่ใช้ WebSocket ต้องกดรีเฟรชเองเพื่อดูสถานะล่าสุด
+- หน้าเรียลไทม์ใช้ WebSocket (`/service-requests/events`) และกดรีเฟรชเองได้
 - รายการคำขอของลูกค้าเรียก `GET /service-requests/mine` และรายการงานของอู่เรียก `GET /service-requests/shop-jobs` จาก API จริงทุกครั้งที่โหลดหน้า

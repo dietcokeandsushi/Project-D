@@ -110,7 +110,7 @@ func main() {
 	})
 
 	server := &http.Server{
-		Addr:              "127.0.0.1:" + cfg.Port,
+		Addr:              cfg.Host + ":" + cfg.Port,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

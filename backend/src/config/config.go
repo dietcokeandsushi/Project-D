@@ -16,6 +16,7 @@ type Config struct {
 	AppName         string
 	AppEnv          string
 	APIPrefix       string
+	Host            string
 	Port            string
 	MongoURI        string
 	MongoDBName     string
@@ -37,6 +38,7 @@ func Load() (*Config, error) {
 		AppName:         getString("APP_NAME", "Vehicle Assist API"),
 		AppEnv:          getString("APP_ENV", "development"),
 		APIPrefix:       getString("API_PREFIX", "/api/v1"),
+		Host:            getString("APP_HOST", "127.0.0.1"),
 		Port:            getString("APP_PORT", "8080"),
 		MongoURI:        getString("MONGODB_URI", ""),
 		MongoDBName:     getString("MONGODB_DB", "vehicle_assist"),

@@ -1,0 +1,8 @@
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+android/
+ios/
+.idea/
+*.iml
+README.md

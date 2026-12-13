@@ -20,3 +20,6 @@ preview-*.png
 # Tool folders
 .freebuff/
 .cloud-attachments/
+
+# Screenshots taken for review
+check-*.png
