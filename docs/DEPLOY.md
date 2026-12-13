@@ -32,15 +32,29 @@
 | `BCRYPT_COST` | `12` | ลดเหลือ 10 ได้ถ้าเครื่องช้า |
 | `UPLOAD_DIR` | `/app/uploads` | ต้องเป็นโวลุ่ม ไม่ใช่ดิสก์ชั่วคราว |
 
-## 3. ทางเลือกที่แนะนำ: Render (ฟรีสำหรับเดโม)
+## 3. ทางเลือก A: Render (ฟรี แต่รูปที่อัปโหลดหาย)
+
+Render รัน API จาก Dockerfile ได้ฟรี และให้ Static Site ฟรี — ใช้เดโมได้ แต่แผนฟรี **ไม่มีดิสก์ถาวร**
+
+| บนแผนฟรี | ค่า |
+| --- | --- |
+| Web Service (API) | 512 MB RAM, 0.1 CPU, 750 ชั่วโมง/เดือน |
+| ไม่มีคนใช้ 15 นาที | service หลับ ตื่นใน ~1 นาที (คนแรกที่เปิดจะช้า) |
+| Static Site (เว็บ) | ฟรี ไม่กินชั่วโมง |
+| ดิสก์ถาวร `/app/uploads` | **ไม่มี** (ต้องใช้แผนเสียเงิน $7/เดือนขึ้นไป) |
+| ช่วงทดลอง Postgres | หมดอายุใน 30 วัน (เราใช้ Atlas จึงไม่เกี่ยว) |
+
+ผลกับแอปนี้: ข้อมูลคำขออยู่ใน Atlas จึงไม่หาย แต่ **รูปที่อัปโหลดจะหาย** ทุกครั้งที่ service หลับหรือ deploy ใหม่ เพราะเขียนลงดิสก์ชั่วคราว
 
 **API**
 
 1. New → Web Service → เลือกเรโป GitHub นี้
 2. Language: Docker → Dockerfile path: `backend/Dockerfile`
 3. ใส่ Environment ตามตารางข้อ 2 และเพิ่ม `CORS_ORIGINS` เป็นโดเมนเว็บที่จะได้ในข้อถัดไป
-4. Add Disk → mount path `/app/uploads` (ขนาด 1 GB พอสำหรับเดโม) เพื่อให้รูปคำขอไม่หายเมื่อรีสตาร์ต
+4. ไม่ต้องใส่ดิสก์ถาวรบนแผนฟรี (ถ้าต้องการให้รูปอยู่ ต้องอัปเกรดเป็น Starter $7/เดือน แล้ว Add Disk ที่ `/app/uploads`)
 5. Deploy แล้วรอจนได้ URL เช่น `https://vehicle-assist-api.onrender.com`
+
+ถ้าต้องการรูปอยู่ถาวรโดยไม่จ่ายเงิน ให้ใช้ข้อ 4.1 (Oracle VM + โวลุ่มของ compose) แทน
 
 **เว็บ**
 
@@ -49,7 +63,10 @@
    ```
    cd frontend && flutter build web --release --dart-define=API_BASE_URL=https://vehicle-assist-api.onrender.com/api/v1
    ```
-   (ถ้า Render ไม่มี Flutter ให้ใช้ Docker แทน โดยตั้ง Dockerfile path เป็น `frontend/Dockerfile` และ Build arg `API_BASE_URL` ค่าเดียวกัน)
+   เครื่อง build ของ Static Site ไม่มี Flutter ให้ติดตั้งในคำสั่งเดียวกัน (ยังไม่ได้ทดสอบบน Render — ถ้าล้มเหลวให้เปลี่ยนไป build ในเครื่องแล้วอัปโหลด หรือใช้ Render Web Service กับ `frontend/Dockerfile`):
+   ```
+   curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz | tar -xJ && export PATH=$PWD/flutter/bin:$PATH && cd frontend && flutter build web --release --dart-define=API_BASE_URL=https://vehicle-assist-api.onrender.com/api/v1
+   ```
 3. Publish directory: `frontend/build/web`
 4. เปิดเว็บแล้วตรวจว่าเข้าสู่ระบบได้
 
@@ -101,7 +118,9 @@ curl -s http://localhost:8080/api/v1/health
 - แก้ `.env` แล้วต้องสั่ง `docker compose up -d --build` ใหม่ เพราะ `API_BASE_URL` ถูกฝังตอน build เว็บ
 - ดู log: `docker compose logs -f api`
 
-### 4.1 เซิร์ฟเวอร์ฟรี: Oracle Cloud Always Free (ARM)
+### 4.1 เซิร์ฟเวอร์ฟรีที่เหมาะกับแอปนี้ที่สุด: Oracle Cloud Always Free (ARM)
+
+ดีกว่า Render ฟรีตรงที่เครื่องไม่หลับ ติดตั้งดิสก์ถาวรได้ และรัน `docker-compose` ได้ทั้งชุดเหมือนบน VPS เสียเงิน (แลกกับการดูแลเครื่องเอง)
 
 Oracle ให้ VM ฟรีถาวร 2 OCPU / 12 GB (shape `VM.Standard.A1.Flex`, ARM) — พอสำหรับ API + เว็บ แต่ **เป็น ARM** จึง build เว็บไม่ได้บนเซิร์ฟเวอร์ (Flutter ไม่มี SDK สำหรับ Linux ARM) ใช้ `docker-compose.arm.yml` ที่เสิร์ฟไฟล์เว็บที่ build จากเครื่องตัวเองแทน
 

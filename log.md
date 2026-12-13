@@ -597,3 +597,22 @@ CI รอบแรกบน main (`fd5c03c`) + แก้:
 - เพิ่ม `docker-compose.arm.yml`: API build จาก `backend/Dockerfile` (มีอิมเมจ Go ARM) + เว็บใช้ `nginx:1.27-alpine` แบบ multi-arch แล้ว mount `frontend/build/web`
 - `.github/workflows/ci.yml` ตรวจ compose ทั้งสองไฟล์
 - `docs/DEPLOY.md` เพิ่มข้อ 4.1 Oracle Cloud Always Free (2 OCPU/12 GB ARM): ขั้นตอนสร้าง VM, เปิดพอร์ต, build เว็บบนเครื่องตัวเอง + scp, คำสั่ง compose
+
+## 2026-12-13 — เทียบ Render กับทางเลือกฟรีอื่น
+
+ทำ:
+- ตรวจข้อจำกัด Render แผนฟรีจาก docs.free ของ Render: web service 512 MB / 0.1 CPU, 750 ชั่วโมง/เดือน, หลับเมื่อไม่มีคนใช้ 15 นาที, **ไม่มีดิสก์ถาวร** (Static Site ฟรี)
+- แก้ `docs/DEPLOY.md` ข้อ 3 จากเดิมที่บอกให้ Add Disk บนแผนฟรี (ทำไม่ได้) เป็นตารางข้อจำกัดจริง + เตือนว่ารูปที่อัปโหลดจะหาย
+- คำสั่ง build เว็บของ Static Site เดิมใช้ `cd frontend && flutter build web` ทั้งที่เครื่อง build ไม่มี Flutter → เพิ่มคำสั่งติดตั้ง Flutter SDK ก่อน build และกำกับว่ายังไม่ได้ทดสอบบน Render
+- ข้อ 4.1 เปลี่ยนหัวข้อเป็นตัวเลือกที่เหมาะกับแอปนี้ที่สุด (Oracle Always Free: ไม่หลับ มีโวลุ่ม มี compose ครบ)
+
+ทางเลือกที่เทียบ (ธ.ค. 2026):
+- Render ฟรี: ง่ายสุด, API จาก Dockerfile ได้, แต่หลับ 15 นาที + รูปหาย; จะให้รูปอยู่ต้อง Starter $7/เดือน
+- Oracle Cloud Always Free: 2 OCPU / 12 GB ARM ฟรีถาวร, compose + โวลุ่มครบ, ต้องดูแลเครื่องเอง, ต้องใช้ SSH key + เปิดพอร์ต
+- Northflank Sandbox: $20 เครดิต/เดือน, always on, 2 services, ต้องใส่บัตร
+- Google Cloud Run / Azure Container Apps: ฟรีตามโควตารายเดือน แต่ต้องมีบัตรและไม่เก็บไฟล์บนดิสก์
+- Fly.io Free: $5/เดือน หลังใส่บัตร, volume ได้; Koyeb ฟรี: 1 service, ต้องมีบัตร ($29 hold), ไม่มี volume
+
+ตรวจ:
+- อ่านไฟล์ `docs/DEPLOY.md` ยืนยันข้อความใหม่ทั้ง 3 จุด
+- ยังไม่ได้ทดสอบ deploy บนผู้ให้บริการใด ๆ (ยังไม่มีบัญชีและค่า Atlas)
