@@ -269,7 +269,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openRequestForm() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => RequestFormPage(repository: widget.serviceRequestRepository),
+        builder: (_) => RequestFormPage(
+          repository: widget.serviceRequestRepository,
+          vehicleRepository: widget.vehicleRepository,
+          estimateRepository: widget.estimateRepository,
+        ),
       ),
     );
   }
@@ -277,7 +281,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openMyRequests() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => MyRequestsPage(repository: widget.serviceRequestRepository),
+        builder: (_) => MyRequestsPage(
+          repository: widget.serviceRequestRepository,
+          vehicleRepository: widget.vehicleRepository,
+          estimateRepository: widget.estimateRepository,
+        ),
       ),
     );
   }

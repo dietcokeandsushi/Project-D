@@ -4,6 +4,8 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/realtime/service_request_socket.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../estimate/data/estimate_repository.dart';
+import '../../vehicle/data/vehicle_repository.dart';
 import '../data/service_request_repository.dart';
 import 'request_detail_page.dart';
 import 'request_form_page.dart';
@@ -11,9 +13,16 @@ import 'request_status.dart';
 
 /// Lists the requests of the logged-in customer.
 class MyRequestsPage extends StatefulWidget {
-  const MyRequestsPage({super.key, required this.repository});
+  const MyRequestsPage({
+    super.key,
+    required this.repository,
+    required this.vehicleRepository,
+    required this.estimateRepository,
+  });
 
   final ServiceRequestRepository repository;
+  final VehicleRepository vehicleRepository;
+  final EstimateRepository estimateRepository;
 
   @override
   State<MyRequestsPage> createState() => _MyRequestsPageState();
@@ -92,7 +101,13 @@ class _MyRequestsPageState extends State<MyRequestsPage> {
     }
   }
 
-  Future<void> _openForm() => _open(RequestFormPage(repository: widget.repository));
+  Future<void> _openForm() => _open(
+        RequestFormPage(
+          repository: widget.repository,
+          vehicleRepository: widget.vehicleRepository,
+          estimateRepository: widget.estimateRepository,
+        ),
+      );
 
   Future<void> _openDetail(ServiceRequestItem request) =>
       _open(RequestDetailPage(repository: widget.repository, request: request));

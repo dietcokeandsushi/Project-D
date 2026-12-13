@@ -229,6 +229,8 @@ class ServiceRequestRepository {
     required String province,
     required String addressLine,
     required String issueDescription,
+    String vehicleId = '',
+    List<String> serviceCodes = const [],
   }) async {
     final body = await _apiClient.post('/service-requests', body: {
       'vehicleType': vehicleType,
@@ -236,6 +238,8 @@ class ServiceRequestRepository {
       'province': province.trim(),
       'addressLine': addressLine.trim(),
       'issueDescription': issueDescription.trim(),
+      if (vehicleId.trim().isNotEmpty) 'vehicleId': vehicleId.trim(),
+      if (serviceCodes.isNotEmpty) 'serviceCodes': serviceCodes,
     });
     return ServiceRequestItem.fromJson(body);
   }

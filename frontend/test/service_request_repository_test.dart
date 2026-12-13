@@ -141,4 +141,47 @@ void main() {
       );
     });
   });
+
+  group('create', () {
+    test('sends the chosen vehicle and service codes', () async {
+      final h = build((request) {
+        return jsonResponse({'id': 'r1', 'status': 'pending'}, 201);
+      });
+
+      await h.repo.create(
+        vehicleType: 'car',
+        contactPhone: '0812345678',
+        province: 'กรุงเทพมหานคร',
+        addressLine: 'ถนนพระราม 9',
+        issueDescription: 'เบรกมีเสียง',
+        vehicleId: 'v1',
+        serviceCodes: ['BRAKE_PAD_REPLACE'],
+      );
+
+      final body = jsonDecode(h.calls.single.body) as Map<String, dynamic>;
+      expect(h.calls.single.method, 'POST');
+      expect(h.calls.single.url.path, endsWith('/service-requests'));
+      expect(body['vehicleId'], 'v1');
+      expect(body['serviceCodes'], ['BRAKE_PAD_REPLACE']);
+    });
+
+    test('leaves the optional fields out when they are empty', () async {
+      final h = build((request) {
+        return jsonResponse({'id': 'r1', 'status': 'pending'}, 201);
+      });
+
+      await h.repo.create(
+        vehicleType: 'motorcycle',
+        contactPhone: '',
+        province: 'เชียงใหม่',
+        addressLine: 'ถนนนิมมาน',
+        issueDescription: 'ยางแบน',
+      );
+
+      final body = jsonDecode(h.calls.single.body) as Map<String, dynamic>;
+      expect(body.containsKey('vehicleId'), isFalse);
+      expect(body.containsKey('serviceCodes'), isFalse);
+    });
+  });
+
 }
