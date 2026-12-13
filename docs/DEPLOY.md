@@ -101,6 +101,42 @@ curl -s http://localhost:8080/api/v1/health
 - แก้ `.env` แล้วต้องสั่ง `docker compose up -d --build` ใหม่ เพราะ `API_BASE_URL` ถูกฝังตอน build เว็บ
 - ดู log: `docker compose logs -f api`
 
+### 4.1 เซิร์ฟเวอร์ฟรี: Oracle Cloud Always Free (ARM)
+
+Oracle ให้ VM ฟรีถาวร 2 OCPU / 12 GB (shape `VM.Standard.A1.Flex`, ARM) — พอสำหรับ API + เว็บ แต่ **เป็น ARM** จึง build เว็บไม่ได้บนเซิร์ฟเวอร์ (Flutter ไม่มี SDK สำหรับ Linux ARM) ใช้ `docker-compose.arm.yml` ที่เสิร์ฟไฟล์เว็บที่ build จากเครื่องตัวเองแทน
+
+1. สมัคร https://www.oracle.com/cloud/free/ (ต้องใช้บัตร) แล้วสร้าง Instance: Ubuntu 22.04 (aarch64), shape `VM.Standard.A1.Flex` 2 OCPU / 12 GB, ดาวน์โหลด SSH key
+2. Networking → VCN → Security List → Add Ingress Rule: TCP `8088` (และ `8080` ถ้าจะเรียก API จากภายนอก) จาก `0.0.0.0/0`
+3. Atlas → Network Access: เพิ่ม IP สาธารณะของ VM
+4. บนเครื่องตัวเอง build เว็บ (ใช้ `API_BASE_URL` ของจริง)
+
+```bash
+cd frontend
+flutter build web --release --dart-define=API_BASE_URL=http://<IP-ของ-VM>:8080/api/v1
+scp -r build/web ubuntu@<IP>:~/vehicle-assist/frontend/build/
+```
+
+5. บนเซิร์ฟเวอร์
+
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+sudo usermod -aG docker $USER   # แล้ว logout/login ใหม่
+git clone https://github.com/dietcokeandsushi/Project-D.git vehicle-assist
+cd vehicle-assist
+cp deploy.env.example .env
+nano .env                       # MONGODB_URI, JWT_SECRET, CORS_ORIGINS=http://<IP>:8088, API_BASE_URL=http://<IP>:8080/api/v1
+docker compose -f docker-compose.arm.yml up -d --build
+docker compose -f docker-compose.arm.yml exec api /app/seed
+curl -s http://localhost:8080/api/v1/health
+```
+
+6. เปิด `http://<IP>:8088` แล้วเข้าสู่ระบบ
+
+หมายเหตุ
+- `CORS_ORIGINS` ต้องเป็นที่อยู่เว็บที่เปิดจริง ส่วน `API_BASE_URL` คือที่อยู่ API ที่เบราว์เซอร์เรียก
+- เปลี่ยนโดเมนภายหลัง: แก้ `.env` แล้ว build เว็บใหม่ + `docker compose -f docker-compose.arm.yml up -d`
+- Oracle อาจเรียกคืนเครื่องที่ไม่ได้ใช้ ถ้าเป็นเดโมระยะยาวควรใช้ VPS เสียเงินหรือ Render
+
 ## 5. ตรวจหลัง deploy
 
 1. `GET https://<api>/api/v1/health` คืน `200` และ `database: ok`

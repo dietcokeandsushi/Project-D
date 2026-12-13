@@ -591,3 +591,9 @@ CI รอบแรกบน main (`fd5c03c`) + แก้:
 - `.github/workflows/ci.yml`: ขั้น `docker compose config -q` ใส่ env ตัวอย่าง เพราะ compose บังคับตัวแปรแล้ว
 - `docs/DEPLOY.md` ข้อ 4 (VPS) เขียนคำสั่งจริงครบ: ติดตั้ง Docker, clone, `cp deploy.env.example .env`, `up -d --build`, `exec api /app/seed`, `curl health` + หมายเหตุ HTTPS/พอร์ต; ข้อ 6 เปลี่ยนเป็นทดสอบชุด compose กับฐานข้อมูลทดสอบบน Atlas
 - `README.md` หัวข้อ deploy ใช้ `deploy.env.example`
+
+ทางเลือกเซิร์ฟเวอร์ฟรี (ARM):
+- Flutter ไม่มี SDK สำหรับ Linux ARM (`flutter_linux_arm64_*` ตอบ 404) อิมเมจเว็บจึง build บน VM ARM ฟรีไม่ได้
+- เพิ่ม `docker-compose.arm.yml`: API build จาก `backend/Dockerfile` (มีอิมเมจ Go ARM) + เว็บใช้ `nginx:1.27-alpine` แบบ multi-arch แล้ว mount `frontend/build/web`
+- `.github/workflows/ci.yml` ตรวจ compose ทั้งสองไฟล์
+- `docs/DEPLOY.md` เพิ่มข้อ 4.1 Oracle Cloud Always Free (2 OCPU/12 GB ARM): ขั้นตอนสร้าง VM, เปิดพอร์ต, build เว็บบนเครื่องตัวเอง + scp, คำสั่ง compose
