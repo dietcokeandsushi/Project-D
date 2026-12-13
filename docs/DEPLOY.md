@@ -127,34 +127,51 @@ Oracle ให้ VM ฟรีถาวร 2 OCPU / 12 GB (shape `VM.Standard.A1.
 1. สมัคร https://www.oracle.com/cloud/free/ (ต้องใช้บัตร) แล้วสร้าง Instance: Ubuntu 22.04 (aarch64), shape `VM.Standard.A1.Flex` 2 OCPU / 12 GB, ดาวน์โหลด SSH key
 2. Networking → VCN → Security List → Add Ingress Rule: TCP `8088` (และ `8080` ถ้าจะเรียก API จากภายนอก) จาก `0.0.0.0/0`
 3. Atlas → Network Access: เพิ่ม IP สาธารณะของ VM
-4. บนเครื่องตัวเอง build เว็บ (ใช้ `API_BASE_URL` ของจริง)
+4. รันสคริปต์คำสั่งเดียวจากเครื่องตัวเอง (ที่รากเรโป)
 
 ```bash
-cd frontend
-flutter build web --release --dart-define=API_BASE_URL=http://<IP-ของ-VM>:8080/api/v1
-scp -r build/web ubuntu@<IP>:~/vehicle-assist/frontend/build/
+./scripts/deploy-oracle.sh --host <IP-ของ-VM> --key ~/.ssh/<key>.key \
+  --atlas 'mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/'
 ```
 
-5. บนเซิร์ฟเวอร์
+บน Windows ให้เรียกผ่าน `bash scripts/deploy-oracle.sh ...` (Git Bash)
 
-```bash
-sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
-sudo usermod -aG docker $USER   # แล้ว logout/login ใหม่
-git clone https://github.com/dietcokeandsushi/Project-D.git vehicle-assist
-cd vehicle-assist
-cp deploy.env.example .env
-nano .env                       # MONGODB_URI, JWT_SECRET, CORS_ORIGINS=http://<IP>:8088, API_BASE_URL=http://<IP>:8080/api/v1
-docker compose -f docker-compose.arm.yml up -d --build
-docker compose -f docker-compose.arm.yml exec api /app/seed
-curl -s http://localhost:8080/api/v1/health
-```
+สคริปต์ทำครบตามลำดับ:
 
-6. เปิด `http://<IP>:8088` แล้วเข้าสู่ระบบ
+| ขั้น | สิ่งที่เกิด |
+| --- | --- |
+| 1 | build เว็บด้วย `API_BASE_URL=http://<IP>:8080/api/v1` |
+| 2 | ติดตั้ง Docker + git บน VM (เฉพาะครั้งแรก) |
+| 3 | clone หรืออัปเดตเรโปที่ `~/vehicle-assist` |
+| 4 | อัปโหลด `frontend/build/web` ขึ้น VM |
+| 5 | เขียน `.env` พร้อม `JWT_SECRET` สุ่มให้ (ไม่ทับของเดิม) |
+| 6 | `docker compose -f docker-compose.arm.yml up -d --build` |
+| 7 | รอ `/api/v1/health` แล้วรัน seed |
+| 8 | เรียก health กับหน้าเว็บจากเครื่องคุณ |
+
+5. ออปชันที่ใช้บ่อย
+
+| อยากทำ | เพิ่ม |
+| --- | --- |
+| ใช้โดเมน API จริง | `--api-base-url https://api.example.com/api/v1` |
+| ไม่ต้องรัน seed | `--skip-seed` |
+| ใช้เว็บที่ build ไว้แล้ว | `--skip-build` |
+| เปลี่ยนค่าใน `.env` (เช่น Atlas ใหม่) | `--rewrite-env` |
+| เปลี่ยนพอร์ต | `--api-port 8080 --web-port 8088` |
+| เปลี่ยนผู้ใช้ SSH / โฟลเดอร์ | `--user ubuntu --dir vehicle-assist` |
+
+ดูทั้งหมด: `./scripts/deploy-oracle.sh --help`
+
+6. เปิด `http://<IP>:8088` แล้วเข้าสู่ระบบ (บัญชีตัวอย่างตามข้อ 5)
 
 หมายเหตุ
-- `CORS_ORIGINS` ต้องเป็นที่อยู่เว็บที่เปิดจริง ส่วน `API_BASE_URL` คือที่อยู่ API ที่เบราว์เซอร์เรียก
-- เปลี่ยนโดเมนภายหลัง: แก้ `.env` แล้ว build เว็บใหม่ + `docker compose -f docker-compose.arm.yml up -d`
+- `CORS_ORIGINS` ต้องเป็นที่อยู่เว็บที่เปิดจริง ส่วน `API_BASE_URL` คือที่อยู่ API ที่เบราว์เซอร์เรียก (สคริปต์ตั้งให้ทั้งคู่)
+- เครื่องที่รันสคริปต์ต้องมี Flutter 3.50.3 (ตั้ง `FLUTTER_BIN` เองได้) ถ้าไม่พบสคริปต์จะหยุดและบอก
+- สคริปต์รันซ้ำได้: seed เขียนทับข้อมูลตัวอย่างได้ และ `.env` เดิมไม่ถูกทับถ้าไม่ใส่ `--rewrite-env`
+- ถ้า health จากนอกเครื่องไม่ขึ้น `200` ให้เปิด TCP `8080`/`8088` ใน Security List ของ VCN ก่อน (สคริปต์เตือนแต่ไม่ล้ม)
+- เปลี่ยนโดเมนภายหลัง: รันสคริปต์ใหม่ด้วย `--api-base-url` แล้ว `--rewrite-env`
 - Oracle อาจเรียกคืนเครื่องที่ไม่ได้ใช้ ถ้าเป็นเดโมระยะยาวควรใช้ VPS เสียเงินหรือ Render
+- ยังไม่ได้รันสคริปต์นี้กับ VM จริง
 
 ## 5. ตรวจหลัง deploy
 

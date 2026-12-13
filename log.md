@@ -616,3 +616,16 @@ CI รอบแรกบน main (`fd5c03c`) + แก้:
 ตรวจ:
 - อ่านไฟล์ `docs/DEPLOY.md` ยืนยันข้อความใหม่ทั้ง 3 จุด
 - ยังไม่ได้ทดสอบ deploy บนผู้ให้บริการใด ๆ (ยังไม่มีบัญชีและค่า Atlas)
+
+## 2026-12-13 — สคริปต์ deploy คำสั่งเดียวสำหรับ Oracle VM
+
+ทำ:
+- เพิ่ม `scripts/deploy-oracle.sh`: build เว็บด้วย `API_BASE_URL` ของจริง → ติดตั้ง Docker/git บน VM → clone/อัปเดตเรโป → อัปโหลด `frontend/build/web` (tar ผ่าน ssh) → เขียน `.env` พร้อม `JWT_SECRET` สุ่ม (ไม่ทับของเดิมถ้าไม่ใส่ `--rewrite-env`) → `docker compose -f docker-compose.arm.yml up -d --build` → รอ health 2 นาที → seed → เรียก health/หน้าเว็บจากเครื่องผู้ใช้
+- ออปชัน: `--user`, `--key`, `--api-port`, `--web-port`, `--api-base-url`, `--dir`, `--repo`, `--branch`, `--skip-build`, `--skip-seed`, `--rewrite-env`
+- ถ้าผู้ใช้ SSH ยังไม่อยู่ในกลุ่ม docker สคริปต์จะเรียก docker ด้วยสิทธิ์ผู้ดูแลเครื่องให้เอง; ตั้ง timeout และรับ host key ใหม่ให้ ssh
+- `docs/DEPLOY.md` ข้อ 4.1 เปลี่ยนขั้น 4–6 จากคำสั่ง manual หลายบรรทัดเป็นคำสั่งเดียว + ตารางว่าสคริปต์ทำอะไร + ตารางออปชัน
+
+ตรวจ:
+- `bash -n scripts/deploy-oracle.sh` ผ่าน และ `bash -n` ของ remote heredoc ทั้ง 5 ก้อนผ่าน
+- `--help` แสดงถูก, รันเปล่า ๆ ออกด้วย code 1 พร้อมข้อความ "missing --host"
+- ยังไม่ได้รันกับ VM จริง (ไม่มี IP/ค่า Atlas) — ขั้นที่แตะ ssh/docker/Atlas จึงยังไม่ถูกทดสอบ
