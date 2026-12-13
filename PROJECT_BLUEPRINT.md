@@ -91,6 +91,13 @@
 | REQ-M1 | แจ้งเตือนบำรุงรักษาคำนวณจากงานที่เสร็จล่าสุดของแต่ละรถ (6 และ 12 เดือน) พร้อมสถานะ overdue/dueSoon/upcoming | `GET /api/v1/maintenance-reminders` | `vehicles`, `service_requests` | tested |
 | REQ-M2 | รถที่ยังไม่มีงานเสร็จได้แจ้งเตือน `noHistory` (แนะนำตรวจสภาพรถ) | `GET /api/v1/maintenance-reminders` | `vehicles` | tested |
 
+## Design system (MotoAuto)
+
+- Palette: terracotta `#781F00` (primary), primary container `#9A3412`, olive `#456818` (secondary/success), cobalt `#004172` (info), warm canvas `#FFF8F6`, white cards, outline variant `#DEC0B7`
+- Typography: **IBM Plex Sans Thai** 400/500/600/700 (bundled) + **IBM Plex Mono** 400/500 for plates and numbers
+- Shapes: cards 20px, inner blocks 12px, buttons/chips full pill; page margin 20px
+- Source: `frontend/lib/core/theme/app_theme.dart` (`AppColors`, `AppSpacing`, `AppRadius`)
+
 ## Security invariants
 
 - รหัสผ่านเก็บเป็น bcrypt hash เท่านั้น

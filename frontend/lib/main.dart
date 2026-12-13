@@ -79,17 +79,25 @@ class VehicleAssistApp extends StatefulWidget {
   State<VehicleAssistApp> createState() => _VehicleAssistAppState();
 }
 
-/// Loads the bundled Thai font and waits until it is ready.
+/// Loads the bundled fonts and waits until they are ready.
 Future<void> _loadThaiFont() async {
-  final loader = FontLoader('Sarabun');
+  final sans = FontLoader('IBM Plex Sans Thai');
   for (final asset in const [
-    'assets/fonts/Sarabun-Regular.ttf',
-    'assets/fonts/Sarabun-SemiBold.ttf',
-    'assets/fonts/Sarabun-Bold.ttf',
+    'assets/fonts/IBMPlexSansThai-Regular.ttf',
+    'assets/fonts/IBMPlexSansThai-Medium.ttf',
+    'assets/fonts/IBMPlexSansThai-SemiBold.ttf',
+    'assets/fonts/IBMPlexSansThai-Bold.ttf',
   ]) {
-    loader.addFont(rootBundle.load(asset));
+    sans.addFont(rootBundle.load(asset));
   }
-  await loader.load();
+  final mono = FontLoader('IBM Plex Mono');
+  for (final asset in const [
+    'assets/fonts/IBMPlexMono-Regular.ttf',
+    'assets/fonts/IBMPlexMono-Medium.ttf',
+  ]) {
+    mono.addFont(rootBundle.load(asset));
+  }
+  await Future.wait([sans.load(), mono.load()]);
 }
 
 class _VehicleAssistAppState extends State<VehicleAssistApp> {

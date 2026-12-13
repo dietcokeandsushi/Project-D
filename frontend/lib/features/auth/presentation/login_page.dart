@@ -108,7 +108,7 @@ class _LoginPageState extends State<LoginPage> {
                     height: 56,
                     decoration: BoxDecoration(
                       color: AppColors.accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     child: const Icon(Icons.car_repair_rounded, color: AppColors.accent, size: 28),
                   ),

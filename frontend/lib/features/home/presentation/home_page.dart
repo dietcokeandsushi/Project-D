@@ -59,6 +59,8 @@ class _HomePageState extends State<HomePage> {
   List<String> _provinces = const [];
   String _fullName = '';
   String _role = 'customer';
+  List<VehicleItem> _vehicles = const [];
+  List<MaintenanceReminder> _reminders = const [];
   String _appliedQuery = '';
   String? _province;
   String _queueStatus = '';
@@ -129,7 +131,36 @@ class _HomePageState extends State<HomePage> {
       setState(() => _errorMessage = error.message);
     }
 
+    await _loadVehicleSummary();
     await _loadShops();
+  }
+
+  /// Loads the first vehicle and its next maintenance reminder.
+  /// This block is optional: a failure keeps the rest of the home screen.
+  Future<void> _loadVehicleSummary() async {
+    try {
+      final vehicles = await widget.vehicleRepository.fetchMine();
+      final reminders = await widget.historyRepository.fetchReminders();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _vehicles = vehicles;
+        _reminders = reminders;
+      });
+    } on ApiException {
+      // Keep the home screen even when this part fails.
+    }
+  }
+
+  /// The most urgent reminder of one vehicle, if there is one.
+  MaintenanceReminder? _nextReminderFor(String vehicleId) {
+    for (final reminder in _reminders) {
+      if (reminder.vehicleId == vehicleId) {
+        return reminder;
+      }
+    }
+    return null;
   }
 
   /// Loads only the shop list with the current filters.
@@ -363,7 +394,13 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vehicle Assist'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_fullName.isEmpty ? 'สวัสดี' : 'สวัสดี, $_fullName'),
+            Text(_roleText, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'โปรไฟล์ของฉัน',
@@ -388,31 +425,48 @@ class _HomePageState extends State<HomePage> {
             AppSpacing.xl,
           ),
           children: [
-            _GreetingHeader(fullName: _fullName, roleText: _roleText),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton.icon(
-              onPressed: _openRequestForm,
-              icon: const Icon(Icons.car_repair_rounded, size: 18),
-              label: const Text('เรียกรถสไลด์ / ช่างนอกสถานที่'),
+            _SosCard(onCall: _openRequestForm),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: _QuickAction(
+                    icon: Icons.directions_car_rounded,
+                    label: 'รถของฉัน',
+                    onTap: _openMyVehicles,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _QuickAction(
+                    icon: Icons.receipt_long_rounded,
+                    label: 'คำขอของฉัน',
+                    onTap: _openMyRequests,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _QuickAction(
+                    icon: Icons.history_rounded,
+                    label: 'ประวัติซ่อม',
+                    onTap: _openHistory,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: _openMyVehicles,
-              icon: const Icon(Icons.directions_car_rounded, size: 18),
-              label: const Text('รถของฉัน'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: _openMyRequests,
-              icon: const Icon(Icons.receipt_long_rounded, size: 18),
-              label: const Text('คำขอของฉัน'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: _openHistory,
-              icon: const Icon(Icons.history_rounded, size: 18),
-              label: const Text('ประวัติการซ่อม / แจ้งเตือน'),
-            ),
+            if (_vehicles.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xl),
+              _SectionTitle(
+                title: 'รถที่เลือกใช้งาน',
+                subtitle: 'แตะเพื่อดูประวัติและแจ้งเตือนของรถคันนี้',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _VehicleSummaryCard(
+                vehicle: _vehicles.first,
+                reminder: _nextReminderFor(_vehicles.first.id),
+                onTap: _openHistory,
+              ),
+            ],
             if (_role == 'shopOwner') ...[
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
@@ -690,31 +744,197 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-class _GreetingHeader extends StatelessWidget {
-  const _GreetingHeader({required this.fullName, required this.roleText});
+/// The emergency card at the top of the home screen.
+class _SosCard extends StatelessWidget {
+  const _SosCard({required this.onCall});
 
-  final String fullName;
-  final String roleText;
+  final VoidCallback onCall;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final displayName = fullName.isEmpty ? 'คุณลูกค้า' : fullName;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
+        color: AppColors.primaryContainer,
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('สวัสดี, $displayName', style: textTheme.titleLarge),
-          const SizedBox(height: AppSpacing.xs),
-          Text(roleText, style: textTheme.bodySmall),
+          Row(
+            children: [
+              const Icon(Icons.emergency_share_rounded, size: 18, color: AppColors.onPrimaryContainer),
+              const SizedBox(width: AppSpacing.xs + 2),
+              Text(
+                'บริการฉุกเฉิน 24 ชั่วโมง',
+                style: textTheme.bodySmall?.copyWith(color: AppColors.onPrimaryContainer),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'รถเสียกลางทาง?\nเรียกช่างทันที',
+            style: textTheme.headlineMedium?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'ส่งพิกัดให้ช่างรถยนต์และรถจักรยานยนต์ใกล้คุณ อู่ที่ว่างจะรับงานและแจ้งความคืบหน้าให้คุณ',
+            style: textTheme.bodyMedium?.copyWith(color: AppColors.onPrimaryContainer),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          FilledButton.icon(
+            onPressed: onCall,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.surface,
+              foregroundColor: AppColors.accent,
+            ),
+            icon: const Icon(Icons.sos_rounded, size: 18),
+            label: const Text('ส่งพิกัดเรียกช่างฉุกเฉิน'),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// One short pill shortcut under the emergency card.
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Material(
+      color: AppColors.surface,
+      shape: StadiumBorder(side: BorderSide(color: AppColors.divider)),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm + 2, horizontal: AppSpacing.xs),
+          child: Column(
+            children: [
+              Icon(icon, size: 20, color: AppColors.accent),
+              const SizedBox(height: 2),
+              Text(label, style: textTheme.bodySmall?.copyWith(color: AppColors.textPrimary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The vehicle the customer uses, with its next maintenance reminder.
+class _VehicleSummaryCard extends StatelessWidget {
+  const _VehicleSummaryCard({
+    required this.vehicle,
+    required this.reminder,
+    required this.onTap,
+  });
+
+  final VehicleItem vehicle;
+  final MaintenanceReminder? reminder;
+  final VoidCallback onTap;
+
+  bool get _isUrgent =>
+      reminder != null && (reminder!.status == 'overdue' || reminder!.status == 'dueSoon');
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final isMotorcycle = vehicle.vehicleType == 'motorcycle';
+
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: const BorderSide(color: AppColors.divider),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.surfaceContainer,
+                    ),
+                    child: Icon(
+                      isMotorcycle ? Icons.two_wheeler_rounded : Icons.directions_car_rounded,
+                      color: AppColors.accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(vehicle.title, style: textTheme.titleLarge),
+                        Text(
+                          vehicle.plateNumber.trim().isEmpty ? vehicle.vehicleTypeText : vehicle.plateNumber,
+                          style: const TextStyle(
+                            fontFamily: 'IBM Plex Mono',
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm + 2, vertical: AppSpacing.xs),
+                    decoration: BoxDecoration(
+                      color: _isUrgent ? AppColors.errorContainer : AppColors.secondaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      reminder?.statusText ?? 'พร้อมใช้งาน',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: _isUrgent ? const Color(0xFF93000A) : AppColors.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Divider(height: 1, color: AppColors.divider),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(child: Text('เลขไมล์ ${vehicle.mileageText}', style: textTheme.bodySmall)),
+                  if (reminder?.dueAt != null)
+                    Text(
+                      'กำหนด ${reminder!.dueText.replaceFirst("กำหนด ", "")}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: _isUrgent ? AppColors.danger : AppColors.success,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -787,12 +1007,12 @@ class _ShopCard extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(color: AppColors.divider),
         ),
         child: Column(
