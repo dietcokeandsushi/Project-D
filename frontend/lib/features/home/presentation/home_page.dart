@@ -9,20 +9,19 @@ import '../../diagnose/presentation/diagnose_page.dart';
 import '../../estimate/data/estimate_repository.dart';
 import '../../estimate/presentation/price_estimate_page.dart';
 import '../../history/data/history_repository.dart';
-import '../../history/presentation/history_page.dart';
 import '../../request/data/service_request_repository.dart';
 import '../../request/presentation/my_requests_page.dart';
 import '../../request/presentation/request_form_page.dart';
 import '../../request/presentation/shop_requests_page.dart';
-import '../../auth/presentation/profile_page.dart';
-import '../../vehicle/data/vehicle_repository.dart';
-import '../../vehicle/presentation/my_vehicles_page.dart';
 import '../../shop/data/shop_repository.dart';
 import '../../shop/presentation/my_shop_page.dart';
+import '../../shop/presentation/shop_card.dart';
 import '../../shop/presentation/shop_detail_page.dart';
+import '../../vehicle/data/vehicle_repository.dart';
+import '../../vehicle/presentation/my_vehicles_page.dart';
 import '../data/home_repository.dart';
 
-/// Home screen: greeting, shop search, symptom entry and shop list.
+/// Home tab: emergency call, shortcuts, the chosen vehicle and a shop preview.
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -31,10 +30,10 @@ class HomePage extends StatefulWidget {
     required this.estimateRepository,
     required this.shopRepository,
     required this.serviceRequestRepository,
-    required this.historyRepository,
     required this.vehicleRepository,
+    required this.historyRepository,
     required this.authRepository,
-    required this.onLoggedOut,
+    required this.onOpenTab,
   });
 
   final HomeRepository homeRepository;
@@ -42,53 +41,26 @@ class HomePage extends StatefulWidget {
   final EstimateRepository estimateRepository;
   final ShopRepository shopRepository;
   final ServiceRequestRepository serviceRequestRepository;
-  final HistoryRepository historyRepository;
   final VehicleRepository vehicleRepository;
+  final HistoryRepository historyRepository;
   final AuthRepository authRepository;
-  final Future<void> Function() onLoggedOut;
+
+  /// Switches the shell to another tab (1 = shops, 2 = history, 3 = profile).
+  final ValueChanged<int> onOpenTab;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  final TextEditingController _searchController = TextEditingController();
-
   List<ShopSummary> _shops = const [];
   List<SymptomSummary> _symptoms = const [];
-  List<String> _provinces = const [];
-  String _fullName = '';
-  String _role = 'customer';
   List<VehicleItem> _vehicles = const [];
   List<MaintenanceReminder> _reminders = const [];
-  String _appliedQuery = '';
-  String? _province;
-  String _queueStatus = '';
-  String _openFilter = '';
-  int _page = 1;
-  int _totalShops = 0;
+  String _fullName = '';
+  String _role = 'customer';
   bool _isLoading = true;
-  bool _isLoadingMore = false;
   String? _errorMessage;
-  /// Updated for every shop request, so a slow old answer cannot replace a new one.
-  int _shopRequestId = 0;
-
-  bool get _hasMore => _shops.length < _totalShops;
-  bool get _hasFilter =>
-      _appliedQuery.isNotEmpty ||
-      _province != null ||
-      _queueStatus.isNotEmpty ||
-      _openFilter.isNotEmpty;
-
-  bool? get _isOpenFilter {
-    if (_openFilter == 'open') {
-      return true;
-    }
-    if (_openFilter == 'closed') {
-      return false;
-    }
-    return null;
-  }
 
   @override
   void initState() {
@@ -96,25 +68,19 @@ class _HomePageState extends State<HomePage> {
     _load();
   }
 
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  /// Loads the profile, the symptom list and the first shop page.
-  /// Pull-to-refresh and the retry button use this.
+  /// Loads the profile, the symptoms, the vehicle summary and a shop preview.
   Future<void> _load() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
     try {
       final results = await Future.wait([
         widget.homeRepository.fetchSymptoms(),
         widget.authRepository.currentFullName(),
         widget.authRepository.currentRole(),
-        _provinces.isEmpty
-            ? widget.homeRepository.fetchProvinces()
-            : Future<List<String>>.value(_provinces),
       ]);
-
       if (!mounted) {
         return;
       }
@@ -122,7 +88,6 @@ class _HomePageState extends State<HomePage> {
         _symptoms = results[0] as List<SymptomSummary>;
         _fullName = results[1] as String;
         _role = results[2] as String;
-        _provinces = results[3] as List<String>;
       });
     } on ApiException catch (error) {
       if (!mounted) {
@@ -132,11 +97,14 @@ class _HomePageState extends State<HomePage> {
     }
 
     await _loadVehicleSummary();
-    await _loadShops();
+    await _loadShopPreview();
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
   }
 
   /// Loads the first vehicle and its next maintenance reminder.
-  /// This block is optional: a failure keeps the rest of the home screen.
+  /// This block is optional: a failure keeps the rest of the screen.
   Future<void> _loadVehicleSummary() async {
     try {
       final vehicles = await widget.vehicleRepository.fetchMine();
@@ -149,7 +117,20 @@ class _HomePageState extends State<HomePage> {
         _reminders = reminders;
       });
     } on ApiException {
-      // Keep the home screen even when this part fails.
+      // Keep the screen even when this part fails.
+    }
+  }
+
+  /// Loads three shops for the preview block.
+  Future<void> _loadShopPreview() async {
+    try {
+      final page = await widget.homeRepository.fetchShops(page: 1, pageSize: 3);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _shops = page.items);
+    } on ApiException {
+      // Keep the screen even when this part fails.
     }
   }
 
@@ -161,119 +142,6 @@ class _HomePageState extends State<HomePage> {
       }
     }
     return null;
-  }
-
-  /// Loads only the shop list with the current filters.
-  Future<void> _loadShops() async {
-    final requestId = ++_shopRequestId;
-    setState(() {
-      _isLoading = true;
-      _isLoadingMore = false;
-      _errorMessage = null;
-    });
-
-    try {
-      final shopPage = await widget.homeRepository.fetchShops(
-        query: _appliedQuery,
-        province: _province ?? '',
-        isOpen: _isOpenFilter,
-        queueStatus: _queueStatus,
-        page: 1,
-      );
-
-      // A newer request already started: drop this answer.
-      if (!mounted || requestId != _shopRequestId) {
-        return;
-      }
-      setState(() {
-        _shops = shopPage.items;
-        _totalShops = shopPage.totalCount;
-        _page = 1;
-        _isLoading = false;
-      });
-    } on ApiException catch (error) {
-      if (!mounted || requestId != _shopRequestId) {
-        return;
-      }
-      setState(() {
-        _isLoading = false;
-        _errorMessage = error.message;
-      });
-    }
-  }
-
-  /// Loads the next page of shops and adds it to the current list.
-  Future<void> _loadMore() async {
-    if (_isLoadingMore || !_hasMore) {
-      return;
-    }
-    final requestId = _shopRequestId;
-    final nextPage = _page + 1;
-    setState(() => _isLoadingMore = true);
-
-    try {
-      final next = await widget.homeRepository.fetchShops(
-        query: _appliedQuery,
-        province: _province ?? '',
-        isOpen: _isOpenFilter,
-        queueStatus: _queueStatus,
-        page: nextPage,
-      );
-      if (!mounted || requestId != _shopRequestId) {
-        return;
-      }
-      setState(() {
-        _page = nextPage;
-        _shops = [..._shops, ...next.items];
-        _totalShops = next.totalCount;
-        _isLoadingMore = false;
-      });
-    } on ApiException catch (error) {
-      if (!mounted || requestId != _shopRequestId) {
-        return;
-      }
-      setState(() => _isLoadingMore = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
-    }
-  }
-
-  Future<void> _search(String value) async {
-    _appliedQuery = value.trim();
-    await _loadShops();
-  }
-
-  Future<void> _setProvince(String? province) async {
-    setState(() => _province = province == null || province.isEmpty ? null : province);
-    await _loadShops();
-  }
-
-  Future<void> _setQueueStatus(String status) async {
-    setState(() => _queueStatus = status);
-    await _loadShops();
-  }
-
-  Future<void> _setOpenFilter(String value) async {
-    setState(() => _openFilter = value);
-    await _loadShops();
-  }
-
-  /// Clears the search text and all filters, then reloads the shop list.
-  Future<void> _clearFilters() async {
-    _searchController.clear();
-    setState(() {
-      _appliedQuery = '';
-      _province = null;
-      _queueStatus = '';
-      _openFilter = '';
-    });
-    await _loadShops();
-  }
-
-  Future<void> _logout() async {
-    await widget.authRepository.logout();
-    await widget.onLoggedOut();
   }
 
   void _openDiagnose({String? symptomId}) {
@@ -321,17 +189,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _openHistory() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => HistoryPage(
-          repository: widget.historyRepository,
-          requestRepository: widget.serviceRequestRepository,
-        ),
-      ),
-    );
-  }
-
   Future<void> _openShopRequests() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -356,17 +213,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _openProfile() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ProfilePage(
-          authRepository: widget.authRepository,
-          onLoggedOut: widget.onLoggedOut,
-        ),
-      ),
-    );
-  }
-
   void _openShopDetail(ShopSummary shop) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -377,6 +223,10 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+
+  Future<void> _openHistoryTab() async {
+    widget.onOpenTab(2);
   }
 
   String get _roleText {
@@ -403,16 +253,10 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'โปรไฟล์ของฉัน',
-            onPressed: _openProfile,
-            icon: const Icon(Icons.person_rounded, size: 20),
+            tooltip: 'โปรไฟล์',
+            onPressed: () => widget.onOpenTab(3),
+            icon: const Icon(Icons.person_outline_rounded),
           ),
-          IconButton(
-            tooltip: 'ออกจากระบบ',
-            onPressed: _logout,
-            icon: const Icon(Icons.logout_rounded, size: 20),
-          ),
-          const SizedBox(width: AppSpacing.sm),
         ],
       ),
       body: RefreshIndicator(
@@ -422,7 +266,7 @@ class _HomePageState extends State<HomePage> {
             AppSpacing.lg,
             AppSpacing.md,
             AppSpacing.lg,
-            AppSpacing.xl,
+            AppSpacing.section,
           ),
           children: [
             _SosCard(onCall: _openRequestForm),
@@ -449,7 +293,7 @@ class _HomePageState extends State<HomePage> {
                   child: _QuickAction(
                     icon: Icons.history_rounded,
                     label: 'ประวัติซ่อม',
-                    onTap: _openHistory,
+                    onTap: _openHistoryTab,
                   ),
                 ),
               ],
@@ -464,10 +308,15 @@ class _HomePageState extends State<HomePage> {
               _VehicleSummaryCard(
                 vehicle: _vehicles.first,
                 reminder: _nextReminderFor(_vehicles.first.id),
-                onTap: _openHistory,
+                onTap: _openHistoryTab,
               ),
             ],
             if (_role == 'shopOwner') ...[
+              const SizedBox(height: AppSpacing.xl),
+              _SectionTitle(
+                title: 'สำหรับเจ้าของอู่',
+                subtitle: 'ดูงานที่ลูกค้าส่งเข้ามาและจัดการข้อมูลร้าน',
+              ),
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
                 onPressed: _openShopRequests,
@@ -481,35 +330,16 @@ class _HomePageState extends State<HomePage> {
                 label: const Text('ร้านของฉัน'),
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            TextField(
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _search,
-              decoration: InputDecoration(
-                hintText: 'ค้นหาอู่ซ่อม เช่น สมชาย',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _searchController.clear();
-                          _search('');
-                        },
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _buildFilters(),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.xl),
             _SectionTitle(
               title: 'วิเคราะห์อาการเบื้องต้น',
               subtitle: 'เลือกอาการที่ตรงกับรถคุณ แล้วดูสาเหตุที่เป็นไปได้',
             ),
             const SizedBox(height: AppSpacing.md),
             if (_symptoms.isEmpty)
-              const EmptyView(message: 'ยังไม่มีข้อมูลอาการในระบบ')
+              _isLoading
+                  ? const LoadingView(message: 'กำลังโหลดข้อมูล')
+                  : const EmptyView(message: 'ยังไม่มีข้อมูลอาการในระบบ')
             else
               Wrap(
                 spacing: AppSpacing.sm,
@@ -538,207 +368,43 @@ class _HomePageState extends State<HomePage> {
               label: const Text('ดูราคากลางงานซ่อม'),
             ),
             const SizedBox(height: AppSpacing.xl),
-            _SectionTitle(
-              title: 'อู่ซ่อมใกล้คุณ',
-              subtitle: _appliedQuery.isEmpty
-                  ? 'ร้านที่เปิดรับซ่อมตอนนี้'
-                  : 'ผลค้นหา "$_appliedQuery"',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _buildShopSection(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilters() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: PopupMenuButton<String>(
-                tooltip: 'กรองตามจังหวัด',
-                onSelected: _setProvince,
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: '', child: Text('ทุกจังหวัด')),
-                  ..._provinces.map(
-                    (province) => PopupMenuItem(value: province, child: Text(province)),
+            Row(
+              children: [
+                Expanded(
+                  child: _SectionTitle(
+                    title: 'อู่แนะนำ',
+                    subtitle: 'ร้านที่เปิดรับซ่อมตอนนี้',
                   ),
-                ],
-                child: _FilterPill(
-                  label: _province ?? 'ทุกจังหวัด',
-                  active: _province != null,
-                  icon: Icons.place_outlined,
+                ),
+                TextButton(
+                  onPressed: () => widget.onOpenTab(1),
+                  child: const Text('ดูทั้งหมด'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_errorMessage != null)
+              ErrorView(message: _errorMessage!, onRetry: _load)
+            else if (_isLoading && _shops.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                child: LoadingView(message: 'กำลังโหลดข้อมูล'),
+              )
+            else if (_shops.isEmpty)
+              const EmptyView(message: 'ยังไม่มีอู่ในระบบ')
+            else
+              ..._shops.map(
+                (shop) => Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: ShopCard(
+                    shop: shop,
+                    onTap: () => _openShopDetail(shop),
+                    onCall: () => _openShopDetail(shop),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: PopupMenuButton<String>(
-                tooltip: 'กรองตามสถานะคิว',
-                onSelected: _setQueueStatus,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: '', child: Text('ทุกสถานะคิว')),
-                  PopupMenuItem(value: 'available', child: Text('รับคิวได้')),
-                  PopupMenuItem(value: 'busy', child: Text('คิวแน่น')),
-                  PopupMenuItem(value: 'full', child: Text('คิวเต็ม')),
-                ],
-                child: _FilterPill(
-                  label: _queueLabel,
-                  active: _queueStatus.isNotEmpty,
-                  icon: Icons.people_outline_rounded,
-                ),
-              ),
-            ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        PopupMenuButton<String>(
-          tooltip: 'กรองตามสถานะร้าน',
-          onSelected: _setOpenFilter,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: '', child: Text('เปิดและปิด')),
-            PopupMenuItem(value: 'open', child: Text('เปิดอยู่เท่านั้น')),
-            PopupMenuItem(value: 'closed', child: Text('ปิดอยู่เท่านั้น')),
-          ],
-          child: _FilterPill(
-            label: _openStatusLabel,
-            active: _openFilter.isNotEmpty,
-            icon: Icons.schedule_rounded,
-          ),
-        ),
-        if (_hasFilter)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _clearFilters,
-              icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
-              label: const Text('ล้างตัวกรองทั้งหมด'),
-            ),
-          ),
-      ],
-    );
-  }
-
-  String get _openStatusLabel {
-    switch (_openFilter) {
-      case 'open':
-        return 'เปิดอยู่เท่านั้น';
-      case 'closed':
-        return 'ปิดอยู่เท่านั้น';
-      default:
-        return 'เปิดและปิด';
-    }
-  }
-
-  String get _queueLabel {
-    switch (_queueStatus) {
-      case 'available':
-        return 'รับคิวได้';
-      case 'busy':
-        return 'คิวแน่น';
-      case 'full':
-        return 'คิวเต็ม';
-      default:
-        return 'ทุกสถานะคิว';
-    }
-  }
-
-  Widget _buildShopSection() {
-    if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-        child: LoadingView(message: 'กำลังโหลดข้อมูล'),
-      );
-    }
-    if (_errorMessage != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-        child: ErrorView(message: _errorMessage!, onRetry: _load),
-      );
-    }
-    if (_shops.isEmpty) {
-      return EmptyView(
-        message: _hasFilter
-            ? 'ไม่พบอู่ที่ตรงกับตัวกรอง ลองล้างตัวกรองหรือเปลี่ยนคำค้นหา'
-            : 'ยังไม่มีอู่ในระบบ',
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ..._shops.map(
-          (shop) => Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: _ShopCard(
-              shop: shop,
-              onTap: () => _openShopDetail(shop),
-              onCall: () => _openShopDetail(shop),
-            ),
-          ),
-        ),
-        Text(
-          'แสดง ${_shops.length} จาก $_totalShops แห่ง',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        if (_hasMore) ...[
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            onPressed: _isLoadingMore ? null : _loadMore,
-            icon: _isLoadingMore
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.expand_more_rounded, size: 18),
-            label: Text(_isLoadingMore ? 'กำลังโหลด' : 'โหลดเพิ่ม'),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Bordered pill that shows the current filter value and opens a menu.
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({required this.label, required this.active, required this.icon});
-
-  final String label;
-  final bool active;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? AppColors.accent : AppColors.textSecondary;
-
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      decoration: BoxDecoration(
-        color: active ? AppColors.accentSoft : AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: active ? AppColors.accent : AppColors.divider),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
-            ),
-          ),
-          Icon(Icons.expand_more_rounded, size: 18, color: color),
-        ],
       ),
     );
   }
@@ -973,12 +639,12 @@ class _SymptomCard extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(color: AppColors.divider),
         ),
         child: Column(
@@ -987,81 +653,6 @@ class _SymptomCard extends StatelessWidget {
             Text(symptom.title, style: textTheme.bodyMedium),
             const SizedBox(height: 2),
             Text(symptom.categoryText, style: textTheme.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ShopCard extends StatelessWidget {
-  const _ShopCard({required this.shop, required this.onTap, required this.onCall});
-
-  final ShopSummary shop;
-  final VoidCallback onTap;
-  final VoidCallback onCall;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.divider),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(shop.name, style: textTheme.titleMedium),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(shop.areaText, style: textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: onCall,
-                  icon: const Icon(Icons.call_outlined, size: 20),
-                ),
-              ],
-            ),
-            if (shop.description.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                shop.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall,
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Text(shop.isOpen ? 'เปิดอยู่' : 'ปิดอยู่',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: shop.isOpen ? AppColors.success : AppColors.textSecondary,
-                    )),
-                const SizedBox(width: AppSpacing.md),
-                Text(shop.queueText,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: shop.queueStatus == 'available' ? AppColors.textSecondary : AppColors.warning,
-                    )),
-                const SizedBox(width: AppSpacing.md),
-                Text(shop.ratingText, style: textTheme.bodySmall),
-              ],
-            ),
           ],
         ),
       ),

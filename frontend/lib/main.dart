@@ -14,7 +14,7 @@ import 'features/home/data/home_repository.dart';
 import 'features/history/data/history_repository.dart';
 import 'features/request/data/service_request_repository.dart';
 import 'features/vehicle/data/vehicle_repository.dart';
-import 'features/home/presentation/home_page.dart';
+import 'features/shell/presentation/main_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -110,7 +110,7 @@ class _VehicleAssistAppState extends State<VehicleAssistApp> {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       home: _isLoggedIn
-          ? HomePage(
+          ? MainShell(
               homeRepository: widget.homeRepository,
               diagnoseRepository: widget.diagnoseRepository,
               estimateRepository: widget.estimateRepository,
