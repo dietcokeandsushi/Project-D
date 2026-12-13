@@ -1,0 +1,2 @@
+# Keep shell scripts LF even on Windows (core.autocrlf=true), or bash fails on "\r".
+*.sh text eol=lf
