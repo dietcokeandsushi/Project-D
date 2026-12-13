@@ -168,7 +168,7 @@ API_BASE_URL=http://127.0.0.1:8081/api/v1 node backend/tests/api/run.mjs
 
 ## Deploy
 
-ขั้นตอน deploy จริง (MongoDB Atlas, Render/Railway/Fly.io/VPS, ตัวแปรที่ต้องตั้ง, ตรวจหลังขึ้น) อยู่ใน [`docs/DEPLOY.md`](docs/DEPLOY.md)
+ขั้นตอน deploy จริง (MongoDB Atlas, Render Blueprint [`render.yaml`](render.yaml), Oracle/VPS, ตัวแปรที่ต้องตั้ง, ตรวจหลังขึ้น) อยู่ใน [`docs/DEPLOY.md`](docs/DEPLOY.md)
 
 ขึ้นระบบบนเซิร์ฟเวอร์เดียวด้วย `docker-compose.yml` (ฐานข้อมูลอยู่บน Atlas):
 

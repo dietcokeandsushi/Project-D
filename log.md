@@ -629,3 +629,19 @@ CI รอบแรกบน main (`fd5c03c`) + แก้:
 - `bash -n scripts/deploy-oracle.sh` ผ่าน และ `bash -n` ของ remote heredoc ทั้ง 5 ก้อนผ่าน
 - `--help` แสดงถูก, รันเปล่า ๆ ออกด้วย code 1 พร้อมข้อความ "missing --host"
 - ยังไม่ได้รันกับ VM จริง (ไม่มี IP/ค่า Atlas) — ขั้นที่แตะ ssh/docker/Atlas จึงยังไม่ถูกทดสอบ
+
+## 2026-12-13 — เปลี่ยนแผนกลับไปใช้ Render (ช่วงทดลอง)
+
+ทำ:
+- ตัดสินใจใช้ Render เป็นทางหลัก เพราะยังอยู่ในช่วงทดลอง: deploy จาก GitHub ทุกครั้งที่ push, ไม่ต้องดูแลเครื่อง, ฟรีจริง (750 ชม./เดือน)
+- เพิ่ม `render.yaml` เป็น Blueprint: service `vehicle-assist-api` (runtime docker, `backend/Dockerfile`, health `/api/v1/health`, plan free, region singapore) + `vehicle-assist-web` (runtime static, build เว็บด้วย Flutter 3.50.3 ที่ดาวน์โหลดในคำสั่ง build, publish `frontend/build/web`, rewrite `/*` → `/index.html`)
+- ค่าลับไม่อยู่ใน git: `MONGODB_URI`/`CORS_ORIGINS` เป็น `sync: false` (Render ถามตอน Apply), `JWT_SECRET` เป็น `generateValue: true`
+- เขียน `docs/DEPLOY.md` ใหม่: ข้อ 3 = Render (ตารางข้อจำกัดแผนฟรี, 3.1 ใช้ Blueprint, 3.2 ทำมือ, หมายเหตุ) ; ข้อ 4 = ทางเลือก (4.1 Oracle Always Free + สคริปต์เดิม, 4.2 VPS compose, Railway/Fly) ; ข้อ 5–6 คงไว้และปรับถ้อยคำ health (`database: up`)
+- `README.md` ลิงก์ชี้ `render.yaml` เพิ่ม
+- คง `scripts/deploy-oracle.sh` และ `docker-compose.arm.yml` ไว้ใช้ตอนเลิกทดลอง
+
+ข้อจำกัดที่ยอมรับตอนทดลอง: แผนฟรีไม่มีดิสก์ถาวร → รูปที่อัปโหลดหายเมื่อ service หลับ/รีสตาร์ต; service หลับหลังไม่มีคนใช้ 15 นาที; Atlas Network Access ต้องเป็น `0.0.0.0/0` เพราะ IP ขาออกของ Render เปลี่ยนได้
+
+ตรวจ:
+- parse `render.yaml` ด้วย `gopkg.in/yaml.v3`: ผ่าน ได้ 2 services, build command ต่อบรรทัดถูก, rewrite 1 เส้นทาง
+- ยังไม่ได้ Apply Blueprint บน Render จริง และยังไม่ได้ทดสอบคำสั่ง build เว็บบน Render (ไม่มีบัญชี/ค่า Atlas)

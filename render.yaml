@@ -1,0 +1,43 @@
+# Render Blueprint — deploy ทั้งชุดจากเรโปนี้
+# วิธีใช้: Render Dashboard → New → Blueprint → เลือกเรโปนี้ → Apply
+# ค่าที่เป็น sync: false Render จะถามให้กรอกเองตอน Apply (ไม่เก็บใน git)
+services:
+  # API (Go) รันจาก backend/Dockerfile
+  - type: web
+    name: vehicle-assist-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: vehicle_assist
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: BCRYPT_COST
+        value: "12"
+
+  # เว็บ (Flutter) build เป็น static site
+  # ติดตั้ง Flutter 3.50.3 ให้ตรงกับ frontend/pubspec.yaml แล้ว build
+  - type: web
+    name: vehicle-assist-web
+    runtime: static
+    region: singapore
+    buildCommand: >-
+      curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.3-stable.tar.xz | tar -xJ
+      && export PATH=$PWD/flutter/bin:$PATH
+      && cd frontend && flutter build web --release --dart-define=API_BASE_URL=https://vehicle-assist-api.onrender.com/api/v1
+    staticPublishPath: ./frontend/build/web
+    routes:
+      # SPA: ทุกเส้นทางที่ไม่ใช่ไฟล์ให้เสิร์ฟ index.html
+      - type: rewrite
+        source: /*
+        destination: /index.html
