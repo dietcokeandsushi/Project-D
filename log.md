@@ -578,3 +578,9 @@ Deploy:
 - รันชุดทดสอบใหม่กับ MongoDB ฐานข้อมูลสด (`vehicleassist_ci2`) ผ่านทั้ง 4 ชุด (ALL SUITES PASS) และรันซ้ำผ่านอีกครั้ง
 - `gofmt -l`, `go vet ./...`, `go test ./...` ผ่าน
 - ยังตรวจ Docker build ไม่ได้ เพราะเครื่องนี้ไม่มี Docker — ให้ CI งาน `docker` เป็นตัวยืนยัน
+
+CI รอบแรกบน main (`fd5c03c`) + แก้:
+- งาน `docker` เพิ่มขั้น `Build the web image`: `docker build -t vehicle-assist-web --build-arg API_BASE_URL=... frontend`
+- รอบแรกงาน `docker` ล้มที่ขั้นนี้: `ghcr.io/cirruslabs/flutter:stable` ให้ Dart 3.12.0 แต่ `pubspec.yaml` ต้องการ `sdk: ^3.14.3` → `flutter pub get` ล้ม
+- แก้ `frontend/Dockerfile`: เลิกใช้แท็ก `stable` ที่ค้าง เปลี่ยนเป็นติดตั้ง Flutter จากไฟล์ release ทางการ (`debian:bookworm-slim` + `ARG FLUTTER_VERSION=3.50.3` ให้ตรงกับเครื่อง dev)
+- push `6efd3a4` แล้ว CI รอบสองผ่านทั้ง 4 งาน (`backend`, `api`, `frontend`, `docker` รวม build ทั้งอิมเมจ API และเว็บ)
