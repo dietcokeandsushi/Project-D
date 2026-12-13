@@ -24,6 +24,7 @@ type Dependencies struct {
 	ServiceRequestEvents *handlers.ServiceRequestWSHandler
 	Quotes               *handlers.QuoteHandler
 	Reviews              *handlers.ReviewHandler
+	History              *handlers.HistoryHandler
 	// Uploads serves the stored request photos. Nil turns the route off.
 	Uploads http.Handler
 }
@@ -80,6 +81,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	mux.Handle("POST "+api+"/service-requests/{id}/quotes/{quoteId}/reject", requireLogin(http.HandlerFunc(deps.Quotes.Reject)))
 
 	mux.HandleFunc("GET "+api+"/shops/{id}/reviews", deps.Reviews.ListByShop)
+
+	mux.Handle("GET "+api+"/repair-history", requireLogin(http.HandlerFunc(deps.History.List)))
+	mux.Handle("GET "+api+"/maintenance-reminders", requireLogin(http.HandlerFunc(deps.History.Reminders)))
 	mux.Handle("GET "+api+"/service-requests/{id}/review", requireLogin(http.HandlerFunc(deps.Reviews.GetByRequest)))
 	mux.Handle("POST "+api+"/service-requests/{id}/review", requireLogin(http.HandlerFunc(deps.Reviews.Create)))
 	if deps.Uploads != nil {

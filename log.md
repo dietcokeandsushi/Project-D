@@ -477,3 +477,25 @@
 หมายเหตุ:
 - คะแนนร้านที่ seed ไว้ (เช่น 4.8 / 63 รีวิว) เป็นค่าตั้งต้น; เมื่อมีรีวิวจริงครั้งแรก ระบบจะคำนวณใหม่จากรีวิวจริงทั้งหมด (จำนวนจึงลดลงเหลือเท่ารีวิวจริง) — ตั้งใจให้คะแนนมาจากผู้ใช้บริการจริงเท่านั้น
 - ไดอะล็อกให้คะแนนยังไม่ได้เห็นใน preview: หน้าถูกพัก (paused) ทำให้แอนิเมชันของไดอะล็อกไม่เล่นและภาพนิ่งไม่แสดง; การบันทึกรีวิวตรวจด้วย API จริงแทน
+## 2026-12-13 — เฟส 6 (ประวัติการซ่อม + แจ้งเตือนบำรุงรักษา)
+
+ทำ (backend):
+- `GET /api/v1/repair-history` — งานที่ `completed` ของลูกค้า, กรอง `vehicleId` ได้, แบ่งหน้าด้วย `page`/`pageSize`; แต่ละรายการมีชื่ออู่, ยอดใบเสนอราคาที่ `accepted`, รีวิว, `completedAt` (จาก history) และรหัสบริการ
+- `GET /api/v1/maintenance-reminders` — แจ้งเตือนต่อรถแต่ละคัน: `OIL_CHANGE` ทุก 6 เดือน, `ANNUAL_CHECK` ทุก 12 เดือน นับจากงานที่เสร็จล่าสุด; สถานะ `overdue` / `dueSoon` (≤14 วัน) / `upcoming` / `noHistory` (รถยังไม่มีงานเสร็จ → `CHECK_UP`)
+- `domain/maintenance.go` (ตารางรอบบำรุงรักษา + สถานะ), `ServiceRequestFilter.VehicleID` + Mongo filter, `usecases/history_usecase.go`, `interface/handlers/history_handler.go`, routes + wiring; role อื่นได้ `403`
+- ยิง API จริง: ประวัติแสดงชื่ออู่/ยอด 1,500 บาท/รีวิว 4 ดาว/รหัส `BRAKE_PAD_REPLACE`, กรองตามรถได้, รถไม่มีงานได้ `noHistory`, shopOwner ได้ 403
+
+ทำ (frontend):
+- `features/history/data/history_repository.dart` (`RepairHistoryItem`, `MaintenanceReminder`, `RepairHistoryPage`, `fetchHistory`, `fetchReminders`)
+- `features/history/presentation/history_page.dart` — ส่วน "แจ้งเตือนบำรุงรักษา" (สีตามความเร่งด่วน) และ "ประวัติการซ่อม" (ดาว, ยอดเงิน, ความคิดเห็น, โหลดเพิ่ม); แตะรายการเพื่อเปิดหน้าสถานะคำขอเดิม
+- หน้า Home: เพิ่มปุ่ม "ประวัติการซ่อม / แจ้งเตือน"; `main.dart` สร้าง `HistoryRepository` ส่งต่อให้ `HomePage`
+
+ตรวจ:
+- `gofmt` เรียบร้อย, `go vet ./...`, `go test ./...` ผ่าน (เพิ่ม `history_usecase_test.go`: ประวัติเฉพาะงานเสร็จ+ยอดใบเสนอราคา+รีวิว, สิทธิ์ shopOwner 403, สถานะ overdue/upcoming/noHistory ตามวัน, dueSoon ภายใน 14 วัน)
+- `flutter analyze` 22 issues (info เดิม ไม่มี error), `flutter test` 3/3, `flutter build web --release` ผ่าน
+- ทดสอบ API จริง 8081 + MongoDB โลคัล (`/tmp/phase6-test.js`) ผ่านครบ 27 ข้อ: ประวัติ 200 พร้อมข้อมูลครบ, กรองตามรถ, รถไม่มีงาน totalCount 0, แจ้งเตือน 2 รายการต่อรถ, รถไม่มีประวัติได้ `noHistory`, shopOwner 403, ไม่มี token 401
+- preview 8091: หน้า "ประวัติการซ่อม" แสดง Honda Wave "ยังไม่มีประวัติซ่อม แนะนำให้ตรวจสภาพรถ", Toyota Yaris 2 แจ้งเตือน ("อีก 181 วัน / อีก 364 วันถึงกำหนด" พร้อมวันที่), และรายการประวัติ (อู่ช่างสมชาย การาจ, 13/12/2026 19:11, 4 ดาว, 1,500 บาท, ความคิดเห็น)
+
+หมายเหตุ:
+- ฟอร์มสร้างคำขอยังไม่ส่ง `serviceCodes` และ `vehicleId` จากแอป จึงแสดงยอด/รหัสบริการเฉพาะคำขอที่ส่งข้อมูลนี้มาทาง API; แจ้งเตือนยังใช้ได้เพราะคิดจากวันที่งานเสร็จ
+- ยังไม่มีปุ่มปิด/เลื่อนแจ้งเตือน (ตั้งใจตามขอบเขตเฟสนี้)

@@ -88,6 +88,7 @@ type ServiceRepository interface {
 type ServiceRequestFilter struct {
 	CustomerID string
 	ShopID     string
+	VehicleID  string
 	Status     string
 	Province   string
 }

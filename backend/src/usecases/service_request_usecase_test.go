@@ -64,6 +64,9 @@ func (f *fakeServiceRequests) List(_ context.Context, filter domain.ServiceReque
 		if filter.Status != "" && string(request.Status) != filter.Status {
 			continue
 		}
+		if filter.VehicleID != "" && request.VehicleID != filter.VehicleID {
+			continue
+		}
 		if filter.Province != "" && request.Province != filter.Province {
 			continue
 		}

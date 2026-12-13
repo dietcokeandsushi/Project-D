@@ -85,6 +85,8 @@ func main() {
 
 	reviewUsecase := usecases.NewReviewUsecase(reviewRepository, serviceRequestRepository, userRepository, shopRatingStore)
 
+	historyUsecase := usecases.NewHistoryUsecase(serviceRequestRepository, vehicleRepository, shopRepository, quoteRepository, reviewRepository)
+
 	paginationDefaults := handlers.PaginationDefaults{
 		PageSize: int64(cfg.DefaultPageSize),
 		MaxSize:  int64(cfg.MaxPageSize),
@@ -103,6 +105,7 @@ func main() {
 		ServiceRequestEvents: handlers.NewServiceRequestWSHandler(eventHub, tokens, userRepository, cfg.CORSOrigins...),
 		Quotes:               handlers.NewQuoteHandler(quoteUsecase),
 		Reviews:              handlers.NewReviewHandler(reviewUsecase, paginationDefaults),
+		History:              handlers.NewHistoryHandler(historyUsecase, paginationDefaults),
 		Uploads:              handlers.NewUploadHandler(imageStore.Dir()),
 	})
 

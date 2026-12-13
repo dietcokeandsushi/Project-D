@@ -21,7 +21,7 @@
 | 3 | เรียกรถสไลด์/ช่างนอกสถานที่, ติดตามสถานะ, WebSocket | REST + หน้าจอแอป + WebSocket เสร็จ (รอตรวจ) |
 | 4 | ใบเสนอราคา + อนุมัติการซ่อม + แนบรูป | เสร็จ (รอตรวจ) |
 | 5 | รีวิว (เฉพาะผู้ใช้บริการจริง) | เสร็จ (รอตรวจ) |
-| 6 | ประวัติการซ่อม + แจ้งเตือนบำรุงรักษา | ยังไม่เริ่ม |
+| 6 | ประวัติการซ่อม + แจ้งเตือนบำรุงรักษา | เสร็จ (รอตรวจ) |
 | 7 | คิวว่างแบบเรียลไทม์ + อะไหล่ | ยังไม่เริ่ม |
 
 ## Requirement Traceability (เฟส 1)
@@ -80,6 +80,16 @@
 | REQ-V3 | คะแนน 1–5 ดาว + ความคิดเห็นไม่เกิน 500 ตัวอักษร, คะแนนนอกร่างได้ 422 | `POST /api/v1/service-requests/{id}/review` | `shop_reviews` | tested |
 | REQ-V4 | หลังมีรีวิว `ratingAverage`/`ratingCount` ของร้านถูกคำนวณใหม่จากรีวิวทั้งหมด | `GET /api/v1/shops/{id}` | `shops` | tested |
 | REQ-V5 | ทุกคนดูรีวิวของร้านได้; รีวิวของคำขอเห็นได้เฉพาะลูกค้าเจ้าของคำขอ อู่ที่รับงาน และ admin | `GET /api/v1/shops/{id}/reviews`, `GET /api/v1/service-requests/{id}/review` | `shop_reviews` | tested |
+
+## Requirement Traceability (เฟส 6)
+
+| Req ID | Requirement & AC | API Endpoint | Collection | Verification |
+| --- | --- | --- | --- | --- |
+| REQ-G1 | ลูกค้าเห็นประวัติงานที่ `completed` ของตัวเอง พร้อมชื่ออู่ ยอดใบเสนอราคาที่อนุมัติ และรีวิว | `GET /api/v1/repair-history` | `service_requests`, `shops`, `service_quotes`, `shop_reviews` | tested |
+| REQ-G2 | กรองประวัติตาม `vehicleId` และแบ่งหน้าได้ | `GET /api/v1/repair-history?vehicleId=` | `service_requests` | tested |
+| REQ-G3 | shopOwner เรียกประวัติ/แจ้งเตือนไม่ได้ (403), ไม่มี token ได้ 401 | `/api/v1/repair-history`, `/api/v1/maintenance-reminders` | — | tested |
+| REQ-M1 | แจ้งเตือนบำรุงรักษาคำนวณจากงานที่เสร็จล่าสุดของแต่ละรถ (6 และ 12 เดือน) พร้อมสถานะ overdue/dueSoon/upcoming | `GET /api/v1/maintenance-reminders` | `vehicles`, `service_requests` | tested |
+| REQ-M2 | รถที่ยังไม่มีงานเสร็จได้แจ้งเตือน `noHistory` (แนะนำตรวจสภาพรถ) | `GET /api/v1/maintenance-reminders` | `vehicles` | tested |
 
 ## Security invariants
 

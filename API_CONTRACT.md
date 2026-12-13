@@ -459,7 +459,7 @@ class TokenStorage {
 11. **เรียกช่าง / ติดตามสถานะ** — รอเฟส 3
 12. **ใบเสนอราคา + อนุมัติ** — รอเฟส 4
 13. **รีวิว** — ดูหัวข้อ 12 (ทำแล้ว): หน้าอู่มีรายการรีวิว, หน้าคำขอที่ซ่อมเสร็จมีปุ่ม "ให้คะแนนอู่"
-14. **ประวัติซ่อม + แจ้งเตือน** — รอเฟส 6
+14. **ประวัติซ่อม + แจ้งเตือน** — ดูหัวข้อ 13 (ทำแล้ว): หน้าประวัติการซ่อมแสดงแจ้งเตือนบำรุงรักษาและรายการงานที่เสร็จแล้ว
 
 ## 9. เฟส 2 — วิเคราะห์อาการและราคากลาง
 
@@ -613,7 +613,6 @@ category ที่ seed ไว้: `engine`, `electrical`, `brakes`, `tires`, `c
 ## 10. ยังไม่มีใน backend (อย่าเพิ่งทำ UI)
 
 - refresh token, ลืมรหัสผ่าน, ยืนยันอีเมล
-- ประวัติซ่อม, แจ้งเตือนบำรุงรักษา
 - อะไหล่, คิวแบบละเอียด (ตอนนี้มีแค่ `queueStatus` ระดับร้าน)
 - endpoint สำหรับ admin (จัดการสมาชิก/รีวิว)
 
@@ -678,3 +677,68 @@ category ที่ seed ไว้: `engine`, `electrical`, `brakes`, `tires`, `c
 - หลังบันทึกรีวิว ระบบคำนวณ `ratingAverage` / `ratingCount` ของร้านใหม่จากรีวิวทั้งหมด และเขียนลง `shops`; ค่าที่ seed ไว้จะถูกแทนที่ด้วยค่าจริงเมื่อมีรีวิวแรก
 - `GET /shops/{id}` ยังคืน `ratingAverage` / `ratingCount` เหมือนเดิม หน้าจออู่แสดงรายการรีวิวและจำนวนรีวิวที่เขียนผ่านแอป (`totalCount`) แยกกัน
 - Collection ใหม่ `shop_reviews` (`shop_id`, `request_id`, `customer_id`, `customer_name`, `rating`, `comment`) พร้อม index `uniq_review_request` และ `idx_review_shop`
+
+## 13. เฟส 6 — ประวัติการซ่อมและแจ้งเตือนบำรุงรักษา
+
+### 13.1 Endpoint
+
+| Method | Path | Query | ผล |
+| --- | --- | --- | --- |
+| GET | `/repair-history` | `vehicleId` (ไม่บังคับ), `page`, `pageSize` | `200` `PagedResult` ของงานที่ `completed` |
+| GET | `/maintenance-reminders` | — | `200` `{items[],totalCount}` |
+
+ต้อง login เป็น `customer` หรือ `admin`; role อื่น → `403`, ไม่มี token → `401`
+
+```json
+{
+  "items": [
+    {
+      "requestId": "...",
+      "vehicleId": "...",
+      "vehicleType": "car",
+      "shopId": "...",
+      "shopName": "อู่ช่างสมชาย การาจ",
+      "province": "กรุงเทพมหานคร",
+      "issueDescription": "ทดสอบประวัติการซ่อม",
+      "serviceCodes": ["BRAKE_PAD_REPLACE"],
+      "completedAt": "2026-12-13T12:11:20Z",
+      "total": 1500,
+      "hasTotal": true,
+      "rating": 4,
+      "reviewComment": "งานเร็ว ราคาโอเค"
+    }
+  ],
+  "totalCount": 9,
+  "page": 1,
+  "pageSize": 50
+}
+```
+
+- `completedAt` คือเวลาที่คำขอไปถึงสถานะ `completed` (จาก `history`)
+- `total` = ยอดของใบเสนอราคาที่ `accepted` เท่านั้น; ถ้าไม่มี `hasTotal=false` และ `total=0`
+- `rating`/`reviewComment` = 0/ว่าง เมื่อยังไม่มีรีวิว
+
+```json
+{
+  "items": [
+    {
+      "vehicleId": "...",
+      "vehicleLabel": "Toyota Yaris · ทก 880886",
+      "code": "OIL_CHANGE",
+      "title": "เปลี่ยนถ่ายน้ำมันเครื่องและตรวจเช็คระยะ",
+      "lastDoneAt": "2026-12-13T12:11:20Z",
+      "dueAt": "2027-06-13T12:11:20Z",
+      "status": "upcoming",
+      "daysLeft": 181
+    }
+  ],
+  "totalCount": 3
+}
+```
+
+### 13.2 กติกาแจ้งเตือน
+
+- ตารางบำรุงรักษาปัจจุบัน: `OIL_CHANGE` ทุก 6 เดือน และ `ANNUAL_CHECK` ทุก 12 เดือน (ดู `domain/maintenance.go`)
+- จุดเริ่มของรอบคือเวลาของงานที่ `completed` ล่าสุดของรถคันนั้น
+- `status`: `overdue` (เลยกำหนด), `dueSoon` (เหลือไม่เกิน 14 วัน), `upcoming` (เหลือมากกว่า 14 วัน), `noHistory` (รถยังไม่มีงานที่เสร็จแล้ว → ได้ `CHECK_UP` 1 รายการ)
+- รถที่ไม่มีที่อยู่ในรายการ `vehicles` และคำขอที่ไม่มี `vehicleId` จะไม่ถูกนำมาคิด

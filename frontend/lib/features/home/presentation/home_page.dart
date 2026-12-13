@@ -8,6 +8,8 @@ import '../../diagnose/data/diagnose_repository.dart';
 import '../../diagnose/presentation/diagnose_page.dart';
 import '../../estimate/data/estimate_repository.dart';
 import '../../estimate/presentation/price_estimate_page.dart';
+import '../../history/data/history_repository.dart';
+import '../../history/presentation/history_page.dart';
 import '../../request/data/service_request_repository.dart';
 import '../../request/presentation/my_requests_page.dart';
 import '../../request/presentation/request_form_page.dart';
@@ -29,6 +31,7 @@ class HomePage extends StatefulWidget {
     required this.estimateRepository,
     required this.shopRepository,
     required this.serviceRequestRepository,
+    required this.historyRepository,
     required this.vehicleRepository,
     required this.authRepository,
     required this.onLoggedOut,
@@ -39,6 +42,7 @@ class HomePage extends StatefulWidget {
   final EstimateRepository estimateRepository;
   final ShopRepository shopRepository;
   final ServiceRequestRepository serviceRequestRepository;
+  final HistoryRepository historyRepository;
   final VehicleRepository vehicleRepository;
   final AuthRepository authRepository;
   final Future<void> Function() onLoggedOut;
@@ -278,6 +282,17 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _openHistory() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HistoryPage(
+          repository: widget.historyRepository,
+          requestRepository: widget.serviceRequestRepository,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openShopRequests() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -383,6 +398,12 @@ class _HomePageState extends State<HomePage> {
               onPressed: _openMyRequests,
               icon: const Icon(Icons.receipt_long_rounded, size: 18),
               label: const Text('คำขอของฉัน'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: _openHistory,
+              icon: const Icon(Icons.history_rounded, size: 18),
+              label: const Text('ประวัติการซ่อม / แจ้งเตือน'),
             ),
             if (_role == 'shopOwner') ...[
               const SizedBox(height: AppSpacing.sm),

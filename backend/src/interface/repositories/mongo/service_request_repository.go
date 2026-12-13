@@ -185,6 +185,13 @@ func (r *serviceRequestRepository) List(ctx context.Context, filter domain.Servi
 		}
 		query["shop_id"] = shopID
 	}
+	if filter.VehicleID != "" {
+		vehicleID, err := primitive.ObjectIDFromHex(filter.VehicleID)
+		if err != nil {
+			return nil, 0, domain.ErrNotFound
+		}
+		query["vehicle_id"] = vehicleID
+	}
 	if filter.Status != "" {
 		query["status"] = filter.Status
 	}
