@@ -118,4 +118,9 @@ jobs:
       - name: Build the web image
         run: docker build -t vehicle-assist-web --build-arg API_BASE_URL=http://localhost:8080/api/v1 frontend
       - name: Check the compose file
+        env:
+          MONGODB_URI: mongodb+srv://ci:ci@cluster0.example.mongodb.net/
+          JWT_SECRET: ci-secret-at-least-32-characters-long!!
+          CORS_ORIGINS: http://localhost:8088
+          API_BASE_URL: http://localhost:8080/api/v1
         run: docker compose config -q

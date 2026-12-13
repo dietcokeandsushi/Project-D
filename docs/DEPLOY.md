@@ -8,7 +8,7 @@
 | API (Go) | ให้บริการ `/api/v1` | คอนเทนเนอร์จาก `backend/Dockerfile` |
 | เว็บ (Flutter web) | หน้าแอป | ไฟล์ static หรือคอนเทนเนอร์จาก `frontend/Dockerfile` |
 
-ไฟล์ในเรโปที่ใช้ตอน deploy: `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`
+ไฟล์ในเรโปที่ใช้ตอน deploy: `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `deploy.env.example` (ต้นแบบไฟล์ `.env`)
 
 ## 1. ฐานข้อมูล MongoDB Atlas
 
@@ -68,16 +68,38 @@ MONGODB_URI="mongodb+srv://..." MONGODB_DB=vehicle_assist go run ./cmd/seed
 **Railway / Fly.io**: สร้าง service จาก Dockerfile `backend/Dockerfile` และเพิ่ม Environment ตามตาราง แล้ว mount volume ที่ `/app/uploads`
 Fly.io ต้องตั้ง `fly.toml` เพิ่ม `internal_port = 8080` และเปิด `force_https`
 
-**VPS (DigitalOcean, Hetzner)**: ใช้ `docker-compose.yml` ที่เตรียมไว้
+**VPS (DigitalOcean, Hetzner)**: ใช้ `docker-compose.yml` ที่เตรียมไว้ (API + เว็บ + โวลุ่มรูป) ฐานข้อมูลอยู่บน Atlas
 
 ```bash
-cp backend/.env.example .env   # แก้ MONGODB_URI, JWT_SECRET, CORS_ORIGINS, API_BASE_URL
-# ใน .env ให้ตั้ง API_BASE_URL เป็นโดเมนจริงของ API เช่น https://api.example.com/api/v1
+# 1) บนเซิร์ฟเวอร์ Ubuntu: ติดตั้ง Docker และ git
+export PATH=$PATH:/usr/local/bin
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+
+# 2) ดึงโค้ด
+git clone https://github.com/dietcokeandsushi/Project-D.git vehicle-assist
+cd vehicle-assist
+
+# 3) ตั้งค่า (ไฟล์ .env ไม่ถูกคอมมิต)
+cp deploy.env.example .env
+nano .env        # ใส่ MONGODB_URI, JWT_SECRET, CORS_ORIGINS, API_BASE_URL
+openssl rand -hex 32   # ใช้ค่านี้เป็น JWT_SECRET ถ้ายังไม่มี
+
+# 4) ขึ้นระบบ
 docker compose up -d --build
+
+# 5) ครั้งแรกเท่านั้น: สร้างบัญชีตัวอย่างกับข้อมูลอู่
 docker compose exec api /app/seed
+
+# 6) ตรวจว่า API ต่อฐานข้อมูลได้
+curl -s http://localhost:8080/api/v1/health
 ```
 
-แล้ววาง nginx หรือ Caddy หน้าเว็บ พอร์ต 8088 เพื่อทำ HTTPS
+หมายเหตุ
+- `API_PORT` และ `WEB_PORT` ใน `.env` เปลี่ยนพอร์ตบนเซิร์ฟเวอร์ได้ (ค่าเริ่มต้น 8080 และ 8088)
+- ถ้าใช้ Docker รุ่นเก่า ให้เปลี่ยน `docker compose` เป็น `docker-compose`
+- วาง nginx หรือ Caddy หน้าเว็บและ API เพื่อทำ HTTPS: proxy `https://example.com` → `127.0.0.1:8088` และ `https://api.example.com` → `127.0.0.1:8080`
+- แก้ `.env` แล้วต้องสั่ง `docker compose up -d --build` ใหม่ เพราะ `API_BASE_URL` ถูกฝังตอน build เว็บ
+- ดู log: `docker compose logs -f api`
 
 ## 5. ตรวจหลัง deploy
 
@@ -87,14 +109,20 @@ docker compose exec api /app/seed
 4. เปิดสองหน้าต่าง (ลูกค้า + เจ้าของอู่) เพื่อตรวจว่า WebSocket อัปเดตสถานะได้ (ต้องเป็น `wss://` เมื่อเว็บเป็น HTTPS)
 5. เปลี่ยนรหัสผ่านตัวอย่างทันทีถ้าเว็บเป็นสาธารณะ หรือลบข้อมูลตัวอย่างออก
 
-## 6. ทดสอบ Docker ในเครื่องก่อน
+## 6. ทดสอบชุด compose ก่อนขึ้นเซิร์ฟเวอร์จริง
+
+ถ้าเครื่อง dev มี Docker ให้ใช้ฐานข้อมูลทดสอบบน Atlas (เช่น `vehicle_assist_test`) ไม่ต้องใช้ข้อมูลจริง
 
 ```bash
+cp deploy.env.example .env    # ชี้ MONGODB_URI ไปที่ฐานข้อมูลทดสอบ
+MONGODB_DB=vehicle_assist_test
 docker compose up --build
 # เว็บ: http://localhost:8088
 # API: http://localhost:8080/api/v1/health
 docker compose exec api /app/seed
 ```
+
+ถ้าเครื่อง dev ไม่มี Docker ให้ทดสอบ API ด้วย `go run ./cmd/api` ตามปกติ แล้วให้ CI งาน `docker` เป็นตัวยืนยันว่าอิมเมจทั้งสอง build ผ่าน
 
 ## หมายเหตุ
 

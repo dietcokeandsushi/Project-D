@@ -170,12 +170,13 @@ API_BASE_URL=http://127.0.0.1:8081/api/v1 node backend/tests/api/run.mjs
 
 ขั้นตอน deploy จริง (MongoDB Atlas, Render/Railway/Fly.io/VPS, ตัวแปรที่ต้องตั้ง, ตรวจหลังขึ้น) อยู่ใน [`docs/DEPLOY.md`](docs/DEPLOY.md)
 
-ทดสอบทั้งระบบในเครื่องด้วย Docker:
+ขึ้นระบบบนเซิร์ฟเวอร์เดียวด้วย `docker-compose.yml` (ฐานข้อมูลอยู่บน Atlas):
 
 ```bash
-docker compose up --build
+cp deploy.env.example .env   # ใส่ MONGODB_URI, JWT_SECRET, CORS_ORIGINS, API_BASE_URL
+docker compose up -d --build
+docker compose exec api /app/seed   # ครั้งแรกเท่านั้น
 # เว็บ http://localhost:8088 · API http://localhost:8080/api/v1/health
-docker compose exec api /app/seed
 ```
 
 ## ภาพรวม API

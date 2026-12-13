@@ -1,45 +1,37 @@
-# Local full test: docker compose up --build
-# Web app: http://localhost:8088   API: http://localhost:8080/api/v1
-# For a real server, set the variables below in a .env file next to this file.
+# Deploy on one Linux server: docker compose up -d --build
+# Secrets and addresses come from a .env file next to this file
+# (copy deploy.env.example to .env and fill it in).
 services:
-  mongo:
-    image: mongo:7
-    restart: unless-stopped
-    volumes:
-      - mongo-data:/data/db
-
   api:
     build: ./backend
     restart: unless-stopped
-    depends_on:
-      - mongo
     environment:
-      APP_ENV: production
+      APP_ENV: ${APP_ENV:-production}
       APP_HOST: 0.0.0.0
       APP_PORT: '8080'
-      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_URI: ${MONGODB_URI:?set MONGODB_URI in .env (MongoDB Atlas connection string)}
       MONGODB_DB: ${MONGODB_DB:-vehicle_assist}
-      JWT_SECRET: ${JWT_SECRET:-local-compose-secret-at-least-32-characters}
-      JWT_ISSUER: vehicle-assist
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8088}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (at least 32 characters)}
+      JWT_ISSUER: ${JWT_ISSUER:-vehicle-assist}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env (web address, for example http://localhost:8088)}
       BCRYPT_COST: ${BCRYPT_COST:-12}
       UPLOAD_DIR: /app/uploads
     volumes:
       - uploads:/app/uploads
     ports:
-      - '8080:8080'
+      - '${API_PORT:-8080}:8080'
 
   web:
     build:
       context: ./frontend
       args:
-        API_BASE_URL: ${API_BASE_URL:-http://localhost:8080/api/v1}
+        API_BASE_URL: ${API_BASE_URL:?set API_BASE_URL in .env (public API address, for example https://api.example.com/api/v1)}
     restart: unless-stopped
     depends_on:
       - api
     ports:
-      - '8088:80'
+      # Put a web server with HTTPS in front of this port, or change it to 80.
+      - '${WEB_PORT:-8088}:80'
 
 volumes:
-  mongo-data:
   uploads:

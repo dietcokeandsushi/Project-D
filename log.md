@@ -584,3 +584,10 @@ CI รอบแรกบน main (`fd5c03c`) + แก้:
 - รอบแรกงาน `docker` ล้มที่ขั้นนี้: `ghcr.io/cirruslabs/flutter:stable` ให้ Dart 3.12.0 แต่ `pubspec.yaml` ต้องการ `sdk: ^3.14.3` → `flutter pub get` ล้ม
 - แก้ `frontend/Dockerfile`: เลิกใช้แท็ก `stable` ที่ค้าง เปลี่ยนเป็นติดตั้ง Flutter จากไฟล์ release ทางการ (`debian:bookworm-slim` + `ARG FLUTTER_VERSION=3.50.3` ให้ตรงกับเครื่อง dev)
 - push `6efd3a4` แล้ว CI รอบสองผ่านทั้ง 4 งาน (`backend`, `api`, `frontend`, `docker` รวม build ทั้งอิมเมจ API และเว็บ)
+
+เตรียม deploy จริงด้วย docker-compose + Atlas:
+- `docker-compose.yml`: เอา service `mongo` ในเครื่องออก (ใช้ Atlas ตาม `docs/DEPLOY.md`), บังคับตั้ง `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`, `API_BASE_URL` (ใช้ `${VAR:?}` ให้หยุดทันทีถ้าลืมตั้ง), เพิ่ม `API_PORT`/`WEB_PORT` เป็นตัวแปร
+- เพิ่ม `deploy.env.example` (ต้นแบบไฟล์ `.env` ที่รากเรโป) และสร้าง `.env` ในเครื่องพร้อม `JWT_SECRET` สุ่มใหม่แล้ว (ไม่ถูกคอมมิต)
+- `.github/workflows/ci.yml`: ขั้น `docker compose config -q` ใส่ env ตัวอย่าง เพราะ compose บังคับตัวแปรแล้ว
+- `docs/DEPLOY.md` ข้อ 4 (VPS) เขียนคำสั่งจริงครบ: ติดตั้ง Docker, clone, `cp deploy.env.example .env`, `up -d --build`, `exec api /app/seed`, `curl health` + หมายเหตุ HTTPS/พอร์ต; ข้อ 6 เปลี่ยนเป็นทดสอบชุด compose กับฐานข้อมูลทดสอบบน Atlas
+- `README.md` หัวข้อ deploy ใช้ `deploy.env.example`
