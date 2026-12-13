@@ -1,5 +1,24 @@
-# Build stage: compile the Flutter web app.
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+# Build stage: install Flutter from the official release, then compile the web app.
+# The version is pinned because the Dart SDK in the app must match pubspec.yaml.
+FROM debian:bookworm-slim AS build
+
+ARG FLUTTER_VERSION=3.50.3
+
+ENV FLUTTER_HOME=/opt/flutter \
+    PATH=/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:$PATH
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates curl git unzip xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL -o /tmp/flutter.tar.xz \
+        "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz" \
+    && tar -xf /tmp/flutter.tar.xz -C /opt \
+    && rm /tmp/flutter.tar.xz \
+    && git config --global --add safe.directory /opt/flutter \
+    && flutter config --no-analytics \
+    && flutter --version
 
 WORKDIR /app
 
